@@ -5,7 +5,7 @@ import {
   waveOneSchedule,
   type PickupKind,
 } from "../config";
-import { m2aWaveDefinitions, type WaveDefinition } from "./sectors";
+import { allWaveDefinitions, type WaveDefinition } from "./sectors";
 
 export type { WaveDefinition };
 
@@ -224,16 +224,12 @@ export function getWaveDefinition(waveNumber: number): WaveDefinition {
     1,
     Math.min(Math.trunc(waveNumber), campaignConfig.totalWaves),
   );
-  const defined = m2aWaveDefinitions[clamped];
+  const defined = allWaveDefinitions[clamped];
   if (defined) return defined;
-  const sector = Math.ceil(clamped / campaignConfig.bossInterval);
   return {
     waveNumber: clamped,
-    sector,
-    enemies: waveOneSchedule.map((entry) => ({
-      ...entry,
-      hp: Math.min(4, 1 + Math.floor(sector / 2)),
-    })),
+    sector: Math.ceil(clamped / campaignConfig.bossInterval),
+    enemies: waveOneSchedule,
     boss: null,
   };
 }

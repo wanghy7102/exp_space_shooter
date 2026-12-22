@@ -11,6 +11,7 @@ import type {
   RunStatus,
   ScoreSnapshot,
   UpgradeId,
+  WaveBonusBreakdown,
   WaveSnapshot,
 } from "../events/types";
 import { presentCheckpointPrompt, presentOutcomeOverlay } from "./hudOverlays";
@@ -79,6 +80,7 @@ export class HudAdapter {
   private checkpoint: CheckpointSnapshot | undefined;
   private status: RunStatus = "playing";
   private lastWaveUpgrade: UpgradeId | undefined;
+  private lastBonuses: WaveBonusBreakdown | undefined;
   private readonly lastText = new Map<string, string>();
   private checkpointPromptShown = false;
 
@@ -112,29 +114,23 @@ export class HudAdapter {
     elements: HudElements,
   ): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("render:player", ({ player }) => {
-        this.player = player;
-      }),
-      loop.on("render:wave", ({ wave }) => {
-        this.wave = wave;
-      }),
-      loop.on("render:boss", ({ boss }) => {
-        this.boss = boss;
-      }),
-      loop.on("render:score", ({ score }) => {
-        this.score = score;
-      }),
+      loop.on("render:player", ({ player }) => (this.player = player)),
+      loop.on("render:wave", ({ wave }) => (this.wave = wave)),
+      loop.on("render:boss", ({ boss }) => (this.boss = boss)),
+      loop.on("render:score", ({ score }) => (this.score = score)),
       loop.on("render:checkpoint", ({ checkpoint }) => {
         this.checkpoint = checkpoint;
       }),
-      loop.on("render:run", ({ status }) => {
-        this.status = status;
-      }),
+      loop.on("render:run", ({ status }) => (this.status = status)),
       loop.on("upgrade:granted", ({ upgradeId }) => {
         this.lastWaveUpgrade = upgradeId;
       }),
+      loop.on("score:bonusesSettled", ({ breakdown }) => {
+        this.lastBonuses = breakdown;
+      }),
       loop.on("wave:start", () => {
         this.lastWaveUpgrade = undefined;
+        this.lastBonuses = undefined;
         this.resetOverlay(elements);
       }),
       loop.on("present", () => this.sync(elements)),
@@ -145,7 +141,7 @@ export class HudAdapter {
           outcome,
           this.wave?.waveNumber ?? 1,
           this.lastWaveUpgrade,
-          this.score,
+          this.lastBonuses ?? this.score?.lastBonuses,
           this.checkpoint,
         );
       }),

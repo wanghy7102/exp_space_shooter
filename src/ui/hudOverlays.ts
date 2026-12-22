@@ -1,8 +1,8 @@
 import type {
   CheckpointSnapshot,
   RunOutcome,
-  ScoreSnapshot,
   UpgradeId,
+  WaveBonusBreakdown,
 } from "../events/types";
 import { formatBonusBreakdown, upgradeName } from "./hudText";
 
@@ -40,13 +40,13 @@ export function presentOutcomeOverlay(
   outcome: RunOutcome,
   waveNumber: number,
   upgradeId: UpgradeId | undefined,
-  score: ScoreSnapshot | undefined,
+  lastBonuses: WaveBonusBreakdown | undefined,
   checkpoint: CheckpointSnapshot | undefined,
 ): void {
   const rewardLine = upgradeId
     ? ` Upgrade earned: ${upgradeName(upgradeId)}.`
     : "";
-  const bonusText = formatBonusBreakdown(score?.lastBonuses);
+  const bonusText = formatBonusBreakdown(lastBonuses);
   elements.bonusBreakdown.hidden = bonusText.length === 0;
   elements.bonusBreakdown.textContent = bonusText;
 

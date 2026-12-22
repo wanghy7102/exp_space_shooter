@@ -198,26 +198,36 @@ test("fires once per Space press and clears held keys on blur", async ({
 });
 
 /**
- * Sweep horizontally along the lower field while firing manually so aimed
+ * Sweep smoothly across the lower playfield while firing manually so aimed
  * shooter projectiles miss and enemies are cleared or pass offscreen.
  */
 async function dodgeAndClearWave(
   page: Page,
   status: ReturnType<Page["getByTestId"]>,
 ) {
-  const directions = ["ArrowRight", "ArrowLeft"] as const;
-  let step = 0;
-  while ((await status.textContent()) === "playing" && step < 24) {
-    const key = directions[step % directions.length] ?? "ArrowRight";
-    await page.keyboard.down(key);
-    if ((await status.textContent()) === "playing")
-      await page.keyboard.press("Space");
-    await page.waitForTimeout(350);
-    if ((await status.textContent()) === "playing")
-      await page.keyboard.press("Space");
-    await page.waitForTimeout(350);
-    await page.keyboard.up(key);
-    step += 1;
+  await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
+  const segments = [
+    { key: "ArrowLeft", ticks: 6 },
+    { key: "ArrowRight", ticks: 10 },
+    { key: "ArrowLeft", ticks: 10 },
+    { key: "ArrowRight", ticks: 10 },
+  ] as const;
+  let totalSteps = 0;
+  for (let round = 0; round < 3 && totalSteps < 90; round++) {
+    for (const segment of segments) {
+      if ((await status.textContent()) !== "playing") return;
+      await page.keyboard.down(segment.key);
+      for (let i = 0; i < segment.ticks; i++) {
+        if ((await status.textContent()) !== "playing") {
+          await page.keyboard.up(segment.key);
+          return;
+        }
+        if (i % 2 === 0) await page.keyboard.press("Space");
+        await page.waitForTimeout(160);
+        totalSteps += 1;
+      }
+      await page.keyboard.up(segment.key);
+    }
   }
 }
 
