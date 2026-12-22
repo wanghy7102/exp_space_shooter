@@ -15,7 +15,7 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 10px;
+        gap: 8px;
         padding: 12px;
         background: #060b16;
         color: #d8f7f2;
@@ -31,12 +31,19 @@
         width: 480px;
         max-width: 100%;
         display: flex;
-        justify-content: space-between;
-        align-items: center;
+        flex-direction: column;
+        gap: 6px;
         padding: 8px 12px;
         border: 1px solid #294564;
         background: #0b1324;
-        font-size: 13px;
+        font-size: 12px;
+      }
+      .hud-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
       }
       .badge {
         padding: 2px 6px;
@@ -46,6 +53,43 @@
       .badge[data-active="true"] {
         border-color: #72ebd9;
         color: #72ebd9;
+      }
+      .boss-hud {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 4px;
+        border-top: 1px solid #1f3550;
+      }
+      .boss-hud[hidden] {
+        display: none;
+      }
+      .boss-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        color: #ffb3c1;
+      }
+      .boss-warning {
+        padding: 1px 6px;
+        border: 1px solid #ffe066;
+        color: #ffe066;
+        font-weight: bold;
+      }
+      .boss-warning[hidden] {
+        display: none;
+      }
+      .boss-bar {
+        height: 8px;
+        width: 100%;
+        background: #1a2840;
+        border: 1px solid #592238;
+      }
+      .boss-hp-fill {
+        height: 100%;
+        width: 100%;
+        background: #e04868;
       }
       .stage {
         position: relative;
@@ -70,7 +114,7 @@
         gap: 12px;
         padding: 24px;
         text-align: center;
-        background: rgba(6, 11, 22, 0.84);
+        background: rgba(6, 11, 22, 0.86);
       }
       .overlay[hidden] {
         display: none;
@@ -82,18 +126,27 @@
       }
       .overlay p {
         margin: 0;
-        max-width: 320px;
+        max-width: 340px;
         font-size: 14px;
         color: #d8f7f2;
       }
+      .overlay-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
       .overlay button {
-        padding: 10px 22px;
+        padding: 10px 18px;
         border: 2px solid #72ebd9;
         background: #0f2438;
         color: #e8fffb;
         font: inherit;
         font-size: 14px;
         cursor: pointer;
+      }
+      .overlay button[hidden] {
+        display: none;
       }
       .overlay button:focus-visible {
         outline: 2px solid #ffe066;
@@ -109,13 +162,34 @@
   <body>
     <h1>Space Shooter</h1>
     <header class="hud" aria-label="Game status">
-      <span>Wave 1</span>
-      <span>Lives: <strong data-testid="lives">3</strong></span>
-      <span>Remaining: <strong data-testid="enemies-remaining">6</strong></span>
-      <span class="badge" data-testid="shield-status" data-active="false"
-        >VULNERABLE</span
-      >
-      <span hidden data-testid="run-status">playing</span>
+      <div class="hud-row">
+        <span>Wave <strong data-testid="wave-number">1 / 30</strong></span>
+        <span>Lives: <strong data-testid="lives">3</strong></span>
+        <span
+          >Remaining: <strong data-testid="enemies-remaining">6</strong></span
+        >
+        <span class="badge" data-testid="shield-status" data-active="false"
+          >VULNERABLE</span
+        >
+        <span hidden data-testid="run-status">playing</span>
+      </div>
+      <div class="hud-row">
+        <span class="badge" data-testid="pickup-status" data-active="false"
+          >NO PICKUP</span
+        >
+        <span>Upgrades: <strong data-testid="upgrades-count">0</strong></span>
+      </div>
+      <div class="boss-hud" data-testid="boss-hud" hidden>
+        <div class="boss-header">
+          <span data-testid="boss-name">Boss</span>
+          <span class="boss-warning" data-testid="boss-warning" hidden
+            >ATTACK INCOMING</span
+          >
+        </div>
+        <div class="boss-bar">
+          <div class="boss-hp-fill" data-testid="boss-hp-fill"></div>
+        </div>
+      </div>
     </header>
     <main class="stage" aria-label="Space Shooter playfield">
       <div id="playfield"></div>
@@ -127,7 +201,12 @@
       >
         <h2 data-testid="run-outcome">Wave Clear</h2>
         <p data-testid="run-detail"></p>
-        <button type="button" data-testid="retry-button">Retry</button>
+        <div class="overlay-actions">
+          <button type="button" data-testid="next-wave-button" hidden>
+            Next Wave
+          </button>
+          <button type="button" data-testid="retry-button">Retry</button>
+        </div>
       </section>
     </main>
     <p class="controls">WASD / Arrows: Move · Space: Fire · Enter / R: Retry</p>

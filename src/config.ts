@@ -82,11 +82,15 @@ export const enemyConfig = {
 } as const;
 
 export type EnemyKind = "straight" | "zigzag" | "shooter";
+export type PickupKind = "shield" | "overcharge";
 
 export interface EnemySpawnSpec {
   readonly tick: number;
   readonly kind: EnemyKind;
   readonly x: number;
+  readonly hp?: number;
+  readonly speedMultiplier?: number;
+  readonly dropPickup?: PickupKind;
 }
 
 /**

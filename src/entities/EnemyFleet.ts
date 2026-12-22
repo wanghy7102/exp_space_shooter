@@ -4,12 +4,21 @@ import {
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
-import type { EnemyKind, EnemySnapshot, Events } from "../events/types";
+import type {
+  EnemyKind,
+  EnemySnapshot,
+  Events,
+  PickupKind,
+} from "../events/types";
 
 interface EnemyRecord {
   readonly id: number;
   readonly kind: EnemyKind;
   readonly spawnX: number;
+  readonly maxHp: number;
+  readonly speedMultiplier: number;
+  readonly dropPickup?: PickupKind;
+  hp: number;
   x: number;
   y: number;
   ageTicks: number;
@@ -36,36 +45,29 @@ function aimUnitVector(
 }
 
 /**
- * Own active Wave 1 enemies (straight, zigzag, shooter), advance their paths,
- * fire aimed shots, and enforce single-kill removal on hits.
+ * Own active regular enemies (straight, zigzag, shooter), advance their paths,
+ * fire aimed shots, apply multi-HP damage, and enforce single-kill removal.
  */
 export class EnemyFleet {
   private readonly enemies = new Map<number, EnemyRecord>();
   private targetX: number = playerConfig.startX;
   private targetY: number = playerConfig.startY;
 
-  /** Subscribe to spawning, player tracking, movement, collision, and render events. */
+  /** Subscribe to spawning, player tracking, movement, collision, wave start, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      loop.on("wave:start", () => {
+        this.enemies.clear();
+      }),
       loop.on("player:position", ({ x, y }) => {
         this.targetX = x;
         this.targetY = y;
       }),
-      loop.on("enemy:spawn", ({ enemyId, kind, x, y }) => {
-        this.enemies.set(enemyId, {
-          id: enemyId,
-          kind,
-          spawnX: x,
-          x,
-          y,
-          ageTicks: 0,
-          fireCooldownTicks: enemyConfig.shooterFirstFireDelayTicks,
-        });
-      }),
+      loop.on("enemy:spawn", (event) => this.spawnEnemy(event)),
       loop.on("move", () => this.stepAll(loop)),
       loop.on("collectColliders", () => this.emitColliders(loop)),
-      loop.on("collision:playerShotHitEnemy", ({ enemyId }) =>
-        this.killEnemy(loop, enemyId),
+      loop.on("collision:playerShotHitEnemy", ({ enemyId, damage }) =>
+        this.damageEnemy(loop, enemyId, damage),
       ),
       loop.on("render", () =>
         loop.emit({
@@ -74,6 +76,28 @@ export class EnemyFleet {
         }),
       ),
     ]);
+  }
+
+  /** Register a newly spawned enemy with clamped HP and speed multiplier. */
+  private spawnEnemy(event: Events["enemy:spawn"]): void {
+    const maxHp = Math.max(1, event.hp ?? 1);
+    const speedMultiplier = Math.max(0.5, event.speedMultiplier ?? 1);
+    this.enemies.set(event.enemyId, {
+      id: event.enemyId,
+      kind: event.kind,
+      spawnX: event.x,
+      maxHp,
+      hp: maxHp,
+      speedMultiplier,
+      dropPickup: event.dropPickup,
+      x: event.x,
+      y: event.y,
+      ageTicks: 0,
+      fireCooldownTicks: Math.max(
+        15,
+        Math.round(enemyConfig.shooterFirstFireDelayTicks / speedMultiplier),
+      ),
+    });
   }
 
   /** Advance every active enemy, removing escaped enemies and firing aimed shots. */
@@ -95,11 +119,11 @@ export class EnemyFleet {
     }
   }
 
-  /** Update position for one enemy based on its movement archetype. */
+  /** Update position for one enemy based on its movement archetype and speed multiplier. */
   private advanceEnemy(enemy: EnemyRecord): void {
     enemy.ageTicks += 1;
     if (enemy.kind === "straight") {
-      enemy.y += enemyConfig.straightSpeedPxPerTick;
+      enemy.y += enemyConfig.straightSpeedPxPerTick * enemy.speedMultiplier;
       return;
     }
     if (enemy.kind === "zigzag") {
@@ -110,10 +134,10 @@ export class EnemyFleet {
         enemyConfig.minX,
         enemyConfig.maxX,
       );
-      enemy.y += enemyConfig.zigzagSpeedPxPerTick;
+      enemy.y += enemyConfig.zigzagSpeedPxPerTick * enemy.speedMultiplier;
       return;
     }
-    enemy.y += enemyConfig.shooterSpeedPxPerTick;
+    enemy.y += enemyConfig.shooterSpeedPxPerTick * enemy.speedMultiplier;
   }
 
   /**
@@ -136,7 +160,9 @@ export class EnemyFleet {
       this.targetX,
       this.targetY,
     );
-    const speed = projectileConfig.enemy.speedPxPerTick;
+    const speed =
+      projectileConfig.enemy.speedPxPerTick *
+      Math.min(1.35, enemy.speedMultiplier);
     loop.emit({
       type: "projectile:spawn",
       owner: "enemy",
@@ -145,15 +171,19 @@ export class EnemyFleet {
       vx: direction.x * speed,
       vy: direction.y * speed,
     });
-    enemy.fireCooldownTicks = enemyConfig.shooterFireIntervalTicks;
+    enemy.fireCooldownTicks = Math.max(
+      45,
+      Math.round(enemyConfig.shooterFireIntervalTicks / enemy.speedMultiplier),
+    );
   }
 
-  /** Emit collision boxes for all surviving enemies. */
+  /** Emit collision boxes and remaining HP for all surviving enemies. */
   private emitColliders(loop: EventLoop<Events>): void {
     for (const enemy of this.enemies.values()) {
       loop.emit({
         type: "collider:enemy",
         enemyId: enemy.id,
+        hp: enemy.hp,
         box: {
           x: enemy.x,
           y: enemy.y,
@@ -164,10 +194,17 @@ export class EnemyFleet {
     }
   }
 
-  /** Remove an enemy once and emit `enemy:killed`, ignoring duplicate hits. */
-  private killEnemy(loop: EventLoop<Events>, enemyId: number): void {
+  /** Apply shot damage and emit `enemy:killed` exactly once when HP reaches zero. */
+  private damageEnemy(
+    loop: EventLoop<Events>,
+    enemyId: number,
+    damage: number,
+  ): void {
     const enemy = this.enemies.get(enemyId);
     if (!enemy) return;
+    enemy.hp -= Math.max(1, damage);
+    if (enemy.hp > 0) return;
+
     this.enemies.delete(enemyId);
     loop.emit({
       type: "enemy:killed",
@@ -175,6 +212,7 @@ export class EnemyFleet {
       kind: enemy.kind,
       x: enemy.x,
       y: enemy.y,
+      dropPickup: enemy.dropPickup,
     });
   }
 
@@ -187,6 +225,8 @@ export class EnemyFleet {
         kind: enemy.kind,
         x: enemy.x,
         y: enemy.y,
+        hp: enemy.hp,
+        maxHp: enemy.maxHp,
       });
     }
     return snapshots;

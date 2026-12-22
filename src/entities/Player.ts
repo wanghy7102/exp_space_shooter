@@ -1,10 +1,16 @@
 import { playerConfig, projectileConfig } from "../config";
+import { computePlayerStats, pickupConfig } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
-import type { AxisInput, Events } from "../events/types";
+import type { AxisInput, Events, PickupKind, UpgradeId } from "../events/types";
+
+export interface PlayerOptions {
+  readonly initialLives?: number;
+  readonly initialUpgrades?: readonly UpgradeId[];
+}
 
 /** Clamp a numeric value into the closed interval `[min, max]`. */
 function clamp(value: number, min: number, max: number): number {
@@ -12,8 +18,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Own player position, queued manual fire, remaining lives, and post-hit
- * invulnerability ticks. Communicates solely through `EventLoop`.
+ * Own player position, queued manual fire, remaining lives, invulnerability,
+ * temporary pickup timers, and permanent boss upgrades.
  */
 export class Player {
   private x = playerConfig.startX;
@@ -21,10 +27,19 @@ export class Player {
   private moveX: AxisInput = 0;
   private moveY: AxisInput = 0;
   private fireQueued = false;
-  private lives = playerConfig.initialLives;
+  private lives: number;
   private invulnerabilityTicks = 0;
+  private tempShieldTicks = 0;
+  private tempOverchargeTicks = 0;
+  private upgrades: UpgradeId[];
 
-  /** Subscribe to input, simulation phases, damage facts, and render snapshots. */
+  /** Create a player with optional starting lives and permanent upgrades. */
+  constructor(options: PlayerOptions = {}) {
+    this.lives = options.initialLives ?? playerConfig.initialLives;
+    this.upgrades = [...(options.initialUpgrades ?? [])];
+  }
+
+  /** Subscribe to input, campaign progression, simulation phases, damage, and render snapshots. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("input:move", ({ x, y }) => {
@@ -34,46 +49,70 @@ export class Player {
       loop.on("input:fire", () => {
         this.fireQueued = true;
       }),
+      loop.on("wave:start", () => {
+        // Clear held commands between waves while preserving lives, upgrades, and active pickups.
+        this.moveX = 0;
+        this.moveY = 0;
+        this.fireQueued = false;
+      }),
+      loop.on("upgrade:granted", ({ upgrades }) => {
+        this.upgrades = [...upgrades];
+      }),
+      loop.on("pickup:collected", ({ kind }) => this.applyPickup(kind)),
       loop.on("move", () => this.step(loop)),
-      loop.on("collectColliders", () =>
-        loop.emit({
-          type: "collider:player",
-          box: {
-            x: this.x,
-            y: this.y,
-            halfWidth: playerConfig.halfWidth,
-            halfHeight: playerConfig.halfHeight,
-          },
-        }),
-      ),
-      loop.on("player:hit", () => this.applyHit(loop)),
-      loop.on("render", () =>
-        loop.emit({
-          type: "render:player",
-          player: {
-            x: this.x,
-            y: this.y,
-            lives: this.lives,
-            invulnerabilityTicks: this.invulnerabilityTicks,
-          },
-        }),
-      ),
+      loop.on("collectColliders", () => this.emitCollider(loop)),
+      loop.on("player:hit", ({ source }) => this.applyHit(loop, source)),
+      loop.on("render", () => this.emitSnapshot(loop)),
     ]);
   }
 
-  /**
-   * Advance invulnerability, move with clamped playfield bounds, publish the
-   * current position for aimed enemies, and emit at most one straight-up shot.
-   */
-  private step(loop: EventLoop<Events>): void {
+  /** Grant or refresh a temporary pickup effect duration. */
+  private applyPickup(kind: PickupKind): void {
+    const stats = computePlayerStats(
+      this.upgrades,
+      this.tempOverchargeTicks > 0,
+    );
+    if (kind === "shield") {
+      this.tempShieldTicks = stats.shieldPickupDurationTicks;
+      return;
+    }
+    this.tempOverchargeTicks = pickupConfig.overchargeDurationTicks;
+  }
+
+  /** Tick down post-hit invulnerability and temporary pickup durations. */
+  private advanceTimers(loop: EventLoop<Events>): void {
     // Decrement before collision resolution: hit on tick T sets 90; tick T+89
     // decrements to 1 (last protected tick); tick T+90 reaches 0 (vulnerable).
     if (this.invulnerabilityTicks > 0) {
       this.invulnerabilityTicks -= 1;
     }
+    if (this.tempShieldTicks > 0) {
+      this.tempShieldTicks -= 1;
+      if (this.tempShieldTicks === 0) {
+        loop.emit({ type: "pickup:expired", kind: "shield" });
+      }
+    }
+    if (this.tempOverchargeTicks > 0) {
+      this.tempOverchargeTicks -= 1;
+      if (this.tempOverchargeTicks === 0) {
+        loop.emit({ type: "pickup:expired", kind: "overcharge" });
+      }
+    }
+  }
+
+  /**
+   * Advance timers, move within clamped bounds, publish player position for
+   * aimed enemies, and emit at most one straight-up shot per Space press.
+   */
+  private step(loop: EventLoop<Events>): void {
+    this.advanceTimers(loop);
+    const stats = computePlayerStats(
+      this.upgrades,
+      this.tempOverchargeTicks > 0,
+    );
 
     const scale = this.moveX !== 0 && this.moveY !== 0 ? Math.SQRT1_2 : 1;
-    const stepDistance = playerConfig.speedPxPerTick * scale;
+    const stepDistance = stats.moveSpeedPxPerTick * scale;
     this.x = clamp(
       this.x + this.moveX * stepDistance,
       playerConfig.minX,
@@ -96,14 +135,66 @@ export class Player {
         y:
           this.y - playerConfig.halfHeight - projectileConfig.player.halfHeight,
         vx: 0,
-        vy: -projectileConfig.player.speedPxPerTick,
+        vy: -stats.shotSpeedPxPerTick,
+        damage: stats.shotDamage,
+        halfWidth: stats.shotHalfWidth,
       });
     }
   }
 
-  /** Apply one unprotected hit, granting brief immunity or ending the run. */
-  private applyHit(loop: EventLoop<Events>): void {
+  /** Emit the player's current axis-aligned collider box. */
+  private emitCollider(loop: EventLoop<Events>): void {
+    loop.emit({
+      type: "collider:player",
+      box: {
+        x: this.x,
+        y: this.y,
+        halfWidth: playerConfig.halfWidth,
+        halfHeight: playerConfig.halfHeight,
+      },
+    });
+  }
+
+  /** Emit an immutable player snapshot for rendering and HUD sync. */
+  private emitSnapshot(loop: EventLoop<Events>): void {
+    const stats = computePlayerStats(
+      this.upgrades,
+      this.tempOverchargeTicks > 0,
+    );
+    loop.emit({
+      type: "render:player",
+      player: {
+        x: this.x,
+        y: this.y,
+        lives: this.lives,
+        invulnerabilityTicks: this.invulnerabilityTicks,
+        tempShieldTicks: this.tempShieldTicks,
+        tempOverchargeTicks: this.tempOverchargeTicks,
+        upgrades: [...this.upgrades],
+        shotDamage: stats.shotDamage,
+      },
+    });
+  }
+
+  /** Apply one unprotected hit, consuming a temporary shield first if active. */
+  private applyHit(
+    loop: EventLoop<Events>,
+    source: "enemy" | "enemy-projectile",
+  ): void {
     if (this.lives <= 0 || this.invulnerabilityTicks > 0) return;
+
+    if (this.tempShieldTicks > 0) {
+      this.tempShieldTicks = 0;
+      this.invulnerabilityTicks = pickupConfig.shieldAbsorbInvulnerabilityTicks;
+      loop.emit({ type: "player:shieldAbsorbed", source });
+      loop.emit({ type: "pickup:expired", kind: "shield" });
+      return;
+    }
+
+    const stats = computePlayerStats(
+      this.upgrades,
+      this.tempOverchargeTicks > 0,
+    );
     this.lives -= 1;
 
     if (this.lives <= 0) {
@@ -116,7 +207,7 @@ export class Player {
       return;
     }
 
-    this.invulnerabilityTicks = playerConfig.invulnerabilityDurationTicks;
+    this.invulnerabilityTicks = stats.invulnerabilityDurationTicks;
     loop.emit({
       type: "player:damaged",
       livesRemaining: this.lives,

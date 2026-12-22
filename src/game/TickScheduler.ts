@@ -6,17 +6,23 @@ import {
 import type { Events } from "../events/types";
 
 /**
- * Expand each fixed tick into ordered combat phases and stop scheduling
- * immediately once the run ends.
+ * Expand each fixed tick into ordered combat phases, pause immediately when a
+ * wave or run ends, and resume when the next wave starts.
  */
-export function scheduleTicks(loop: EventLoop<Events>): Unsubscribe {
-  let active = true;
+export function scheduleTicks(
+  loop: EventLoop<Events>,
+  initiallyActive = true,
+): Unsubscribe {
+  let active = initiallyActive;
 
   return combineUnsubscribes([
     loop.on("run:ended", () => {
       active = false;
       // Drop remaining phases in this tick (for example, evaluateOutcome after a fatal hit).
       loop.clearPhases();
+    }),
+    loop.on("wave:start", () => {
+      active = true;
     }),
     loop.on("advance", () => {
       if (!active) return;

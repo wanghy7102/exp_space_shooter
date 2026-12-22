@@ -1,21 +1,24 @@
 import type Phaser from "phaser";
-import {
-  enemyConfig,
-  playerConfig,
-  projectileConfig,
-  viewport,
-} from "../config";
+import { playerConfig, viewport } from "../config";
 import {
   combineUnsubscribes,
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
 import type {
+  BossSnapshot,
   EnemySnapshot,
   Events,
+  PickupSnapshot,
   PlayerSnapshot,
   ProjectileSnapshot,
 } from "../events/types";
+import {
+  drawBossShape,
+  drawEnemyShape,
+  drawPickupShape,
+  drawProjectileShape,
+} from "./drawShapes";
 
 interface StarSpec {
   readonly x: number;
@@ -30,14 +33,9 @@ const playerCoreColor = 0xe8fffb;
 const shieldBlinkPeriodTicks = 6;
 const shieldBlinkHalfPeriod = shieldBlinkPeriodTicks / 2;
 const shieldRingRadius = playerConfig.halfWidth + 7;
-const straightHullColor = 0xff9f43;
-const straightCoreColor = 0xffe5b4;
-const zigzagHullColor = 0xd96bff;
-const zigzagCoreColor = 0xf6d6ff;
-const shooterHullColor = 0xff5c7a;
-const shooterCoreColor = 0xffe066;
-const enemyShotOuterColor = 0xff5c7a;
-const enemyShotInnerColor = 0xffe066;
+const tempShieldColor = 0x4da6ff;
+const tempShieldRingRadius = playerConfig.halfWidth + 11;
+const overchargeColor = 0xffc940;
 
 /** Deterministic static starfield coordinates for crisp, flicker-free depth. */
 const stars: readonly StarSpec[] = [
@@ -68,12 +66,14 @@ const stars: readonly StarSpec[] = [
 ];
 
 /**
- * Draw original geometric placeholder art for the player ship, three enemy
- * archetypes, projectiles, and brief invulnerability shield on `present`.
+ * Draw original geometric placeholder art for the player ship, regular enemies,
+ * bosses (with telegraph warning), pickups, projectiles, and active shields.
  */
 export class GameRenderer {
   private player: PlayerSnapshot | undefined;
   private enemies: readonly EnemySnapshot[] = [];
+  private boss: BossSnapshot | undefined;
+  private pickups: readonly PickupSnapshot[] = [];
   private projectiles: readonly ProjectileSnapshot[] = [];
 
   /** Subscribe to render snapshots and repaint atomically on `present`. */
@@ -88,6 +88,12 @@ export class GameRenderer {
       loop.on("render:enemies", ({ enemies }) => {
         this.enemies = enemies;
       }),
+      loop.on("render:boss", ({ boss }) => {
+        this.boss = boss;
+      }),
+      loop.on("render:pickups", ({ pickups }) => {
+        this.pickups = pickups;
+      }),
       loop.on("render:projectiles", ({ projectiles }) => {
         this.projectiles = projectiles;
       }),
@@ -99,12 +105,10 @@ export class GameRenderer {
   private drawFrame(graphics: Phaser.GameObjects.Graphics): void {
     graphics.clear();
     this.drawBackdrop(graphics);
-    for (const enemy of this.enemies) {
-      this.drawEnemy(graphics, enemy);
-    }
-    for (const shot of this.projectiles) {
-      this.drawProjectile(graphics, shot);
-    }
+    if (this.boss) drawBossShape(graphics, this.boss);
+    for (const enemy of this.enemies) drawEnemyShape(graphics, enemy);
+    for (const pickup of this.pickups) drawPickupShape(graphics, pickup);
+    for (const shot of this.projectiles) drawProjectileShape(graphics, shot);
     if (this.player && this.player.lives > 0) {
       this.drawPlayer(graphics, this.player);
     }
@@ -120,7 +124,7 @@ export class GameRenderer {
     }
   }
 
-  /** Draw the cyan delta player fighter and optional invulnerability ring. */
+  /** Draw the cyan delta player fighter and optional shield/overcharge rings. */
   private drawPlayer(
     graphics: Phaser.GameObjects.Graphics,
     player: PlayerSnapshot,
@@ -128,14 +132,14 @@ export class GameRenderer {
     const hw = playerConfig.halfWidth;
     const hh = playerConfig.halfHeight;
     const protectedNow = player.invulnerabilityTicks > 0;
-    const bodyAlpha =
+    const alpha =
       protectedNow &&
       player.invulnerabilityTicks % shieldBlinkPeriodTicks >=
         shieldBlinkHalfPeriod
         ? 0.55
         : 1;
 
-    graphics.fillStyle(playerHullColor, bodyAlpha);
+    graphics.fillStyle(playerHullColor, alpha);
     graphics.fillTriangle(
       player.x,
       player.y - hh,
@@ -144,7 +148,7 @@ export class GameRenderer {
       player.x + hw,
       player.y + hh,
     );
-    graphics.fillStyle(playerCoreColor, bodyAlpha);
+    graphics.fillStyle(playerCoreColor, alpha);
     graphics.fillTriangle(
       player.x,
       player.y - hh * 0.45,
@@ -153,87 +157,27 @@ export class GameRenderer {
       player.x + hw * 0.35,
       player.y + hh * 0.55,
     );
+    this.drawPlayerAuras(graphics, player, hw, protectedNow);
+  }
 
+  /** Draw post-hit invulnerability, temporary shield, and overcharge rings. */
+  private drawPlayerAuras(
+    graphics: Phaser.GameObjects.Graphics,
+    player: PlayerSnapshot,
+    halfWidth: number,
+    protectedNow: boolean,
+  ): void {
     if (protectedNow) {
       graphics.lineStyle(2, playerHullColor, 0.9);
       graphics.strokeCircle(player.x, player.y, shieldRingRadius);
     }
-  }
-
-  /** Draw one enemy silhouette matching its movement and attack archetype. */
-  private drawEnemy(
-    graphics: Phaser.GameObjects.Graphics,
-    enemy: EnemySnapshot,
-  ): void {
-    const hw = enemyConfig.halfWidth;
-    const hh = enemyConfig.halfHeight;
-
-    if (enemy.kind === "straight") {
-      graphics.fillStyle(straightHullColor, 1);
-      graphics.fillTriangle(
-        enemy.x - hw,
-        enemy.y - hh,
-        enemy.x + hw,
-        enemy.y - hh,
-        enemy.x,
-        enemy.y + hh,
-      );
-      graphics.fillStyle(straightCoreColor, 1);
-      graphics.fillRect(enemy.x - 4, enemy.y - 6, 8, 8);
-      return;
+    if (player.tempShieldTicks > 0) {
+      graphics.lineStyle(2, tempShieldColor, 0.95);
+      graphics.strokeCircle(player.x, player.y, tempShieldRingRadius);
     }
-
-    if (enemy.kind === "zigzag") {
-      graphics.fillStyle(zigzagHullColor, 1);
-      graphics.beginPath();
-      graphics.moveTo(enemy.x, enemy.y - hh);
-      graphics.lineTo(enemy.x + hw, enemy.y);
-      graphics.lineTo(enemy.x, enemy.y + hh);
-      graphics.lineTo(enemy.x - hw, enemy.y);
-      graphics.closePath();
-      graphics.fillPath();
-      graphics.fillStyle(zigzagCoreColor, 1);
-      graphics.fillCircle(enemy.x, enemy.y, 4);
-      return;
+    if (player.tempOverchargeTicks > 0) {
+      graphics.lineStyle(2, overchargeColor, 0.85);
+      graphics.strokeCircle(player.x, player.y, halfWidth + 3);
     }
-
-    // Twin-pod gunship silhouette for aimed shooters.
-    graphics.fillStyle(shooterHullColor, 1);
-    graphics.fillRect(enemy.x - hw, enemy.y - hh * 0.7, hw * 2, hh * 1.15);
-    graphics.fillRect(enemy.x - hw, enemy.y + hh * 0.15, 7, hh * 0.85);
-    graphics.fillRect(enemy.x + hw - 7, enemy.y + hh * 0.15, 7, hh * 0.85);
-    graphics.fillStyle(shooterCoreColor, 1);
-    graphics.fillCircle(enemy.x, enemy.y - 1, 5);
-  }
-
-  /** Draw high-contrast player bolts and enemy orbs. */
-  private drawProjectile(
-    graphics: Phaser.GameObjects.Graphics,
-    shot: ProjectileSnapshot,
-  ): void {
-    if (shot.owner === "player") {
-      const bounds = projectileConfig.player;
-      graphics.fillStyle(playerHullColor, 1);
-      graphics.fillRect(
-        shot.x - bounds.halfWidth,
-        shot.y - bounds.halfHeight,
-        bounds.width,
-        bounds.height,
-      );
-      graphics.fillStyle(playerCoreColor, 1);
-      graphics.fillRect(
-        shot.x - 1,
-        shot.y - bounds.halfHeight + 2,
-        2,
-        bounds.height - 4,
-      );
-      return;
-    }
-
-    const radius = projectileConfig.enemy.halfWidth;
-    graphics.fillStyle(enemyShotOuterColor, 1);
-    graphics.fillCircle(shot.x, shot.y, radius);
-    graphics.fillStyle(enemyShotInnerColor, 1);
-    graphics.fillCircle(shot.x, shot.y, radius * 0.5);
   }
 }
