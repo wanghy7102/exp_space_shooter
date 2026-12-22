@@ -1,0 +1,309 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** Read the pixel centroid of the cyan player ship (hull color 0x72ebd9) from the canvas. */
+async function readPlayerBounds(page: Page) {
+  return page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const { width, height } = canvas;
+    const data = ctx.getImageData(0, 0, width, height).data;
+    let minX = width;
+    let maxX = -1;
+    let minY = height;
+    let maxY = -1;
+    let count = 0;
+
+    // Scan bottom-up? No, scan full canvas for hull color 0x72ebd9 (114, 235, 217).
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const r = data[i] ?? 0;
+        const g = data[i + 1] ?? 0;
+        const b = data[i + 2] ?? 0;
+        if (
+          Math.abs(r - 0x72) <= 20 &&
+          Math.abs(g - 0xeb) <= 20 &&
+          Math.abs(b - 0xd9) <= 20
+        ) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          count++;
+        }
+      }
+    }
+
+    if (count === 0) return null;
+    return {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      centerX: (minX + maxX) / 2,
+      centerY: (minY + maxY) / 2,
+      count,
+    };
+  });
+}
+
+/** Count distinct vertical bands of cyan pixels representing player shots above the ship. */
+async function countCyanBandsAbove(page: Page, maxY: number) {
+  return page
+    .locator("canvas")
+    .evaluate((canvas: HTMLCanvasElement, cutoffY: number) => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return 0;
+      const { width } = canvas;
+      const data = ctx.getImageData(
+        0,
+        0,
+        width,
+        Math.max(1, Math.floor(cutoffY)),
+      ).data;
+      let bands = 0;
+      let inBand = false;
+
+      for (let y = 0; y < Math.floor(cutoffY); y++) {
+        let rowHasShot = false;
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const r = data[i] ?? 0;
+          const g = data[i + 1] ?? 0;
+          const b = data[i + 2] ?? 0;
+          if (
+            Math.abs(r - 0x72) <= 20 &&
+            Math.abs(g - 0xeb) <= 20 &&
+            Math.abs(b - 0xd9) <= 20
+          ) {
+            rowHasShot = true;
+            break;
+          }
+        }
+        if (rowHasShot && !inBand) {
+          bands++;
+          inBand = true;
+        } else if (!rowHasShot) {
+          inBand = false;
+        }
+      }
+      return bands;
+    }, maxY);
+}
+
+/** Hold a key briefly to move in Chromium and release cleanly. */
+async function holdKey(page: Page, key: string, durationMs: number) {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(durationMs);
+  await page.keyboard.up(key);
+}
+
+test("steers with WASD and arrows and clamps at all four edges", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("./");
+  const canvas = page.locator("canvas");
+  const status = page.getByTestId("run-status");
+  await expect(canvas).toBeVisible();
+  await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
+
+  // Move with WASD in all four directions.
+  const start = await readPlayerBounds(page);
+  await holdKey(page, "KeyA", 200);
+  const afterLeft = await readPlayerBounds(page);
+  expect(afterLeft!.centerX).toBeLessThan(start!.centerX - 15);
+
+  await holdKey(page, "KeyW", 200);
+  const afterUp = await readPlayerBounds(page);
+  expect(afterUp!.centerY).toBeLessThan(afterLeft!.centerY - 15);
+
+  await holdKey(page, "KeyD", 200);
+  const afterRight = await readPlayerBounds(page);
+  expect(afterRight!.centerX).toBeGreaterThan(afterUp!.centerX + 15);
+
+  await holdKey(page, "KeyS", 200);
+  const afterDown = await readPlayerBounds(page);
+  expect(afterDown!.centerY).toBeGreaterThan(afterRight!.centerY + 15);
+
+  // Clamp against all four edges using Arrow keys.
+  await holdKey(page, "ArrowLeft", 1100);
+  const leftEdge = await readPlayerBounds(page);
+  expect(leftEdge!.minX).toBeLessThanOrEqual(4);
+
+  await holdKey(page, "ArrowRight", 2100);
+  const rightEdge = await readPlayerBounds(page);
+  expect(rightEdge!.maxX).toBeGreaterThanOrEqual(475);
+
+  await holdKey(page, "ArrowUp", 2600);
+  const topEdge = await readPlayerBounds(page);
+  expect(topEdge!.minY).toBeLessThanOrEqual(4);
+
+  await holdKey(page, "ArrowDown", 2600);
+  const bottomEdge = await readPlayerBounds(page);
+  expect(bottomEdge!.maxY).toBeGreaterThanOrEqual(635);
+
+  await expect(status).toHaveText("playing");
+  expect(errors).toEqual([]);
+});
+
+test("fires once per Space press and clears held keys on blur", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("./");
+  const canvas = page.locator("canvas");
+  const status = page.getByTestId("run-status");
+  await expect(canvas).toBeVisible();
+  await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
+
+  const fireStart = await readPlayerBounds(page);
+
+  // Holding Space must fire exactly ONE shot.
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(300);
+  const bandsWhileHeld = await countCyanBandsAbove(page, fireStart!.minY - 6);
+  expect(bandsWhileHeld).toBe(1);
+  await page.keyboard.up("Space");
+
+  // Releasing and pressing Space again fires a second distinct shot.
+  await page.waitForTimeout(100);
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(120);
+  const bandsAfterSecondPress = await countCyanBandsAbove(
+    page,
+    fireStart!.minY - 6,
+  );
+  await page.keyboard.up("Space");
+  expect(bandsAfterSecondPress).toBe(2);
+
+  // Blur clears held movement keys so the ship stops moving.
+  await page.keyboard.down("ArrowLeft");
+  await page.waitForTimeout(120);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  const afterBlur = await readPlayerBounds(page);
+  await page.waitForTimeout(250);
+  const settled = await readPlayerBounds(page);
+  await page.keyboard.up("ArrowLeft");
+  expect(Math.abs(settled!.centerX - afterBlur!.centerX)).toBeLessThanOrEqual(
+    6,
+  );
+
+  await expect(status).toHaveText("playing");
+  expect(errors).toEqual([]);
+});
+
+/**
+ * Sweep horizontally along the lower field while firing manually so aimed
+ * shooter projectiles miss and enemies are cleared or pass offscreen.
+ */
+async function dodgeAndClearWave(
+  page: Page,
+  status: ReturnType<Page["getByTestId"]>,
+) {
+  const directions = ["ArrowRight", "ArrowLeft"] as const;
+  let step = 0;
+  while ((await status.textContent()) === "playing" && step < 24) {
+    const key = directions[step % directions.length] ?? "ArrowRight";
+    await page.keyboard.down(key);
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(350);
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(350);
+    await page.keyboard.up(key);
+    step += 1;
+  }
+}
+
+test("clears wave 1 and retries cleanly twice", async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("./");
+  const status = page.getByTestId("run-status");
+  const lives = page.getByTestId("lives");
+  const remaining = page.getByTestId("enemies-remaining");
+  const overlay = page.getByTestId("run-overlay");
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await expect(status).toHaveText("playing");
+    await expect(lives).toHaveText("3");
+    await expect(remaining).toHaveText("6");
+    await expect(overlay).toBeHidden();
+
+    // Sweep smoothly with manual Space taps until Wave 1 clears.
+    await dodgeAndClearWave(page, status);
+
+    await expect(status).toHaveText("wave-clear", { timeout: 5_000 });
+    await expect(overlay).toBeVisible();
+    await expect(page.getByTestId("run-outcome")).toHaveText("Wave Clear");
+
+    // Hold a movement key across retry to ensure held input and shots do not carry over.
+    await page.keyboard.down("ArrowLeft");
+    await page.keyboard.press("KeyR");
+    await expect(status).toHaveText("playing");
+    await expect(lives).toHaveText("3");
+    await expect(remaining).toHaveText("6");
+    await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
+    const afterRetry = await readPlayerBounds(page);
+    expect(await countCyanBandsAbove(page, afterRetry!.minY - 6)).toBe(0);
+    await page.waitForTimeout(200);
+    const settled = await readPlayerBounds(page);
+    await page.keyboard.up("ArrowLeft");
+    expect(
+      Math.abs(settled!.centerX - afterRetry!.centerX),
+    ).toBeLessThanOrEqual(6);
+
+    // One fresh Space press after retry must emit exactly one projectile.
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(160);
+    expect(await countCyanBandsAbove(page, settled!.minY - 6)).toBe(1);
+    await page.keyboard.up("Space");
+  }
+  expect(errors).toEqual([]);
+});
+
+test("reaches game over on three hits and retries cleanly twice", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("./");
+  const status = page.getByTestId("run-status");
+  const lives = page.getByTestId("lives");
+  const remaining = page.getByTestId("enemies-remaining");
+  const shield = page.getByTestId("shield-status");
+  const overlay = page.getByTestId("run-overlay");
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await expect(status).toHaveText("playing");
+    await expect(lives).toHaveText("3");
+    await expect(remaining).toHaveText("6");
+    await expect(shield).toHaveText("VULNERABLE");
+
+    // Park directly under the center shooter lane (x=240) to absorb enemy fire / contact.
+    await holdKey(page, "ArrowUp", 1400);
+    await expect(shield).toHaveText("SHIELD", { timeout: 10_000 });
+    await expect(status).toHaveText("game-over", { timeout: 18_000 });
+    await expect(lives).toHaveText("0");
+    await expect(overlay).toBeVisible();
+    await expect(page.getByTestId("run-outcome")).toHaveText("Game Over");
+
+    // Retry using the focused Retry button via Enter.
+    await expect(page.getByTestId("retry-button")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(status).toHaveText("playing");
+    await expect(lives).toHaveText("3");
+    await expect(remaining).toHaveText("6");
+    await expect(shield).toHaveText("VULNERABLE");
+    await expect(overlay).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});

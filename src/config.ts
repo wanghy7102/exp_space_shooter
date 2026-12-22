@@ -1,1 +1,103 @@
 export const viewport = { width: 480, height: 640 } as const;
+
+/** Fixed-timestep simulation parameters (shared by session and tests). */
+export const simulationConfig = {
+  ticksPerSecond: 60,
+  millisecondsPerSecond: 1000,
+  maxCatchUpMs: 100,
+} as const;
+
+const playerWidth = 28;
+const playerHeight = 28;
+const playerHalfWidth = playerWidth / 2;
+const playerHalfHeight = playerHeight / 2;
+
+/**
+ * Provisional M1 player tuning (all rates are per 60 Hz simulation tick).
+ * Hit on tick T sets invulnerabilityTicks to 90; tick T+89 is the last
+ * protected tick (decrements to 1) and tick T+90 is the first vulnerable tick.
+ */
+export const playerConfig = {
+  width: playerWidth,
+  height: playerHeight,
+  halfWidth: playerHalfWidth,
+  halfHeight: playerHalfHeight,
+  startX: viewport.width / 2,
+  startY: viewport.height - 80,
+  minX: playerHalfWidth,
+  maxX: viewport.width - playerHalfWidth,
+  minY: playerHalfHeight,
+  maxY: viewport.height - playerHalfHeight,
+  speedPxPerTick: 4, // 240 px/s
+  initialLives: 3,
+  invulnerabilityDurationTicks: 90, // 1.5 s at 60 Hz
+} as const;
+
+const playerShotWidth = 6;
+const playerShotHeight = 16;
+const enemyShotWidth = 10;
+const enemyShotHeight = 10;
+
+/** Provisional M1 projectile tuning (rates per 60 Hz simulation tick). */
+export const projectileConfig = {
+  player: {
+    width: playerShotWidth,
+    height: playerShotHeight,
+    halfWidth: playerShotWidth / 2,
+    halfHeight: playerShotHeight / 2,
+    speedPxPerTick: 9, // 540 px/s straight up
+  },
+  enemy: {
+    width: enemyShotWidth,
+    height: enemyShotHeight,
+    halfWidth: enemyShotWidth / 2,
+    halfHeight: enemyShotHeight / 2,
+    speedPxPerTick: 3.5, // 210 px/s aimed at player
+  },
+} as const;
+
+const enemyWidth = 28;
+const enemyHeight = 24;
+const enemyHalfWidth = enemyWidth / 2;
+const enemyHalfHeight = enemyHeight / 2;
+
+/** Provisional M1 enemy movement and firing tuning (rates per 60 Hz tick). */
+export const enemyConfig = {
+  width: enemyWidth,
+  height: enemyHeight,
+  halfWidth: enemyHalfWidth,
+  halfHeight: enemyHalfHeight,
+  spawnY: -enemyHalfHeight,
+  escapeY: viewport.height + enemyHalfHeight,
+  minX: enemyHalfWidth,
+  maxX: viewport.width - enemyHalfWidth,
+  straightSpeedPxPerTick: 2.2, // 132 px/s
+  zigzagSpeedPxPerTick: 1.9, // 114 px/s
+  zigzagAmplitudePx: 72,
+  zigzagPeriodTicks: 120, // 2.0 s full sine cycle
+  shooterSpeedPxPerTick: 1.6, // 96 px/s
+  shooterFirstFireDelayTicks: 45, // 0.75 s after spawn
+  shooterFireIntervalTicks: 90, // 1.5 s between aimed shots
+  shooterMaxFireY: viewport.height * 0.78, // stop firing near bottom edge
+} as const;
+
+export type EnemyKind = "straight" | "zigzag" | "shooter";
+
+export interface EnemySpawnSpec {
+  readonly tick: number;
+  readonly kind: EnemyKind;
+  readonly x: number;
+}
+
+/**
+ * Provisional repeatable Wave 1 schedule: six enemies (two of each type),
+ * entering 60 ticks (1.0 s) apart starting at tick 30 (0.5 s).
+ */
+export const waveOneSchedule: readonly EnemySpawnSpec[] = [
+  { tick: 30, kind: "straight", x: 140 },
+  { tick: 90, kind: "zigzag", x: 320 },
+  { tick: 150, kind: "shooter", x: 240 },
+  { tick: 210, kind: "straight", x: 360 },
+  { tick: 270, kind: "zigzag", x: 160 },
+  { tick: 330, kind: "shooter", x: 120 },
+] as const;

@@ -1,13 +1,13 @@
 import Phaser from "phaser";
-import { Calibration } from "./scenes/Calibration";
 import { viewport } from "./config";
+import { BattleScene } from "./scenes/BattleScene";
 
 new Phaser.Game({
   type: Phaser.CANVAS,
-  parent: "main",
+  parent: "playfield",
   ...viewport,
-  backgroundColor: "#101d32",
+  backgroundColor: "#0b1324",
   pixelArt: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: Calibration,
+  scene: BattleScene,
 });
