@@ -101,6 +101,9 @@ function processKeyDown(
   state: KeyboardState,
   onRetry: () => void,
 ): void {
+  // Let the focused Retry button handle Space with its native click behavior.
+  if (state.runEnded && event.code === "Space" && isButtonTarget(event.target))
+    return;
   if (preventedCodes.has(event.code)) event.preventDefault();
   if (event.repeat) return;
 
