@@ -210,9 +210,11 @@ async function dodgeAndClearWave(
   while ((await status.textContent()) === "playing" && step < 24) {
     const key = directions[step % directions.length] ?? "ArrowRight";
     await page.keyboard.down(key);
-    await page.keyboard.press("Space");
+    if ((await status.textContent()) === "playing")
+      await page.keyboard.press("Space");
     await page.waitForTimeout(350);
-    await page.keyboard.press("Space");
+    if ((await status.textContent()) === "playing")
+      await page.keyboard.press("Space");
     await page.waitForTimeout(350);
     await page.keyboard.up(key);
     step += 1;
