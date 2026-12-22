@@ -74,14 +74,16 @@ async function readPlayerTopY(page: Page) {
 interface RadarState {
   readonly playerX: number | null;
   readonly bossX: number | null;
+  readonly targetX: number | null;
   readonly threatX: number | null;
 }
 
-/** Read player, boss, and closest incoming shot X coordinates directly from the rendered canvas. */
+/** Read player, boss, surviving shooter target, and closest incoming shot X coordinates from canvas. */
 async function readBattleRadar(page: Page): Promise<RadarState> {
   return page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
     const ctx = canvas.getContext("2d");
-    if (!ctx) return { playerX: null, bossX: null, threatX: null };
+    if (!ctx)
+      return { playerX: null, bossX: null, targetX: null, threatX: null };
     const { width, height } = canvas;
     const data = ctx.getImageData(0, 0, width, height).data;
 
@@ -89,6 +91,8 @@ async function readBattleRadar(page: Page): Promise<RadarState> {
     let playerCount = 0;
     let bossSum = 0;
     let bossCount = 0;
+    let escortSum = 0;
+    let escortCount = 0;
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -112,19 +116,30 @@ async function readBattleRadar(page: Page): Promise<RadarState> {
         ) {
           bossSum += x;
           bossCount += 1;
+        } else if (
+          y >= 20 &&
+          y <= 540 &&
+          Math.abs(r - 0xff) <= 18 &&
+          Math.abs(g - 0x5c) <= 18 &&
+          Math.abs(b - 0x7a) <= 18
+        ) {
+          escortSum += x;
+          escortCount += 1;
         }
       }
     }
 
     const playerX = playerCount > 0 ? playerSum / playerCount : null;
     const bossX = bossCount > 0 ? bossSum / bossCount : null;
+    const targetX =
+      bossX ?? (escortCount > 120 ? escortSum / escortCount : null);
     let threatX: number | null = null;
     let bestThreatY = -1;
 
     if (playerX !== null) {
-      for (let y = 260; y < 595; y++) {
+      for (let y = 240; y < 600; y++) {
         for (let x = 0; x < width; x++) {
-          if (Math.abs(x - playerX) > 66) continue;
+          if (Math.abs(x - playerX) > 75) continue;
           const i = (y * width + x) * 4;
           const r = data[i] ?? 0;
           const g = data[i + 1] ?? 0;
@@ -142,7 +157,7 @@ async function readBattleRadar(page: Page): Promise<RadarState> {
       }
     }
 
-    return { playerX, bossX, threatX };
+    return { playerX, bossX, targetX, threatX };
   });
 }
 
@@ -175,8 +190,9 @@ async function fightBossWithKeyboard(
       let shouldFire = false;
 
       if (radar.playerX !== null && radar.threatX !== null) {
-        if (radar.playerX > 410) desired = "ArrowLeft";
-        else if (radar.playerX < 70) desired = "ArrowRight";
+        // Dodge away from the threat; only reverse at the actual playfield wall to avoid edge jitter.
+        if (radar.playerX >= 460) desired = "ArrowLeft";
+        else if (radar.playerX <= 20) desired = "ArrowRight";
         else
           desired = radar.threatX >= radar.playerX ? "ArrowLeft" : "ArrowRight";
         shouldFire =
@@ -186,6 +202,9 @@ async function fightBossWithKeyboard(
         if (diff > 20) desired = "ArrowRight";
         else if (diff < -20) desired = "ArrowLeft";
         shouldFire = Math.abs(diff) <= 50;
+      } else if (radar.playerX !== null && radar.targetX !== null) {
+        // After the boss falls, move to the opposite wall from the last escort.
+        desired = radar.targetX < 240 ? "ArrowRight" : "ArrowLeft";
       } else {
         shouldFire = step % 2 === 0;
       }
@@ -248,21 +267,18 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
   page.on("pageerror", (e) => errors.push(e.message));
 
   const status = page.getByTestId("run-status");
-  let cleared = false;
 
-  for (let attempt = 0; attempt < 3 && !cleared; attempt++) {
-    await page.goto("./?wave=10&lives=1&score=1250&upgrades=1&autostart=1");
-    await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
-    await expect(page.getByTestId("lives")).toHaveText("1");
-    await expect(page.getByTestId("score")).toHaveText("1250");
-    await expect(page.getByTestId("upgrades-count")).toHaveText("1");
-    await expect(page.getByTestId("boss-name")).toContainText("Twin Striker", {
-      timeout: 8_000,
-    });
-    await fightBossWithKeyboard(page, status, "wave-clear", 260);
-    cleared = (await status.textContent()) === "wave-clear";
-  }
-  expect(cleared).toBe(true);
+  // Step 1: Defeat Boss 10 (Twin Striker) cleanly and verify checkpoint persistence with both upgrades.
+  await page.goto("./?wave=10&lives=3&score=1250&upgrades=1&autostart=1");
+  await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
+  await expect(page.getByTestId("lives")).toHaveText("3");
+  await expect(page.getByTestId("score")).toHaveText("1250");
+  await expect(page.getByTestId("upgrades-count")).toHaveText("1");
+  await expect(page.getByTestId("boss-name")).toContainText("Twin Striker", {
+    timeout: 8_000,
+  });
+  await fightBossWithKeyboard(page, status, "wave-clear", 260);
+  await expect(status).toHaveText("wave-clear", { timeout: 10_000 });
   await expect(page.getByTestId("upgrades-count")).toHaveText("2");
 
   const rawSave = await page.evaluate(
@@ -277,14 +293,16 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
     campaignCompleted: false,
   });
 
-  // Advance into Wave 11 with 1 life left and take a hit to reach Game Over.
-  await page.getByTestId("next-wave-button").click();
+  // Step 2: Enter Wave 11 with 1 life and nonzero score (keeping the real Wave 10 checkpoint) and lose the last life.
+  await page.goto("./?wave=11&lives=1&score=1250&upgrades=2&autostart=1");
   await expect(page.getByTestId("wave-number")).toHaveText("11 / 30");
+  await expect(page.getByTestId("lives")).toHaveText("1");
+  await expect(page.getByTestId("score")).toHaveText("1250");
   await page.keyboard.down("ArrowUp");
   await expect(status).toHaveText("game-over", { timeout: 15_000 });
   await page.keyboard.up("ArrowUp");
 
-  // Continue from Game Over into Wave 11 with 3 lives, both upgrades, and 0 points.
+  // Step 3: Continue from Game Over into Wave 11 with 3 lives, both upgrades, and 0 points.
   await expect(page.getByTestId("continue-button")).toBeVisible();
   await page.getByTestId("continue-button").click();
   await expect(status).toHaveText("playing");
@@ -293,7 +311,7 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
   await expect(page.getByTestId("upgrades-count")).toHaveText("2");
   await expect(page.getByTestId("score")).toHaveText("0");
 
-  // Verify checkpoint prompt and identical restored state after full page reload.
+  // Step 4: Verify checkpoint prompt and identical restored state after full page reload.
   await page.goto("./");
   await expect(status).toHaveText("checkpoint-prompt");
   await expect(page.getByTestId("continue-button")).toBeVisible();

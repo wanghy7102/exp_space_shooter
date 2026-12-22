@@ -12,13 +12,15 @@ export interface RunStateOptions {
 }
 
 /**
- * Own the current campaign wave and run status. Locks in the first outcome per
- * wave (`game-over` beats simultaneous `wave-clear` or `victory`), prevents
- * duplicate wave advances, and never starts wave 31.
+ * Own the current campaign wave and run status. Locks in `game-over` immediately
+ * on `player:defeated` (beating simultaneous clears), defers `wave-clear` /
+ * `victory` `run:ended` until `finalizeOutcome` so bonus, upgrade, and
+ * checkpoint reactions always drain first, and never starts wave 31.
  */
 export class RunState {
   private status: RunStatus;
   private currentWave: number;
+  private pendingOutcome: RunOutcome | undefined;
 
   /** Create run state starting at the given wave and initial status. */
   constructor(options: RunStateOptions = {}) {
@@ -26,13 +28,22 @@ export class RunState {
     this.status = options.initialStatus ?? "playing";
   }
 
-  /** Subscribe to defeat, wave clear, campaign advance, and render events. */
+  /** Subscribe to defeat, wave clear, outcome finalization, advance, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("player:defeated", () => this.finish(loop, "game-over")),
+      loop.on("player:defeated", () => {
+        this.pendingOutcome = undefined;
+        this.finish(loop, "game-over");
+      }),
       loop.on("wave:cleared", ({ waveNumber }) => {
-        const outcome: RunOutcome =
+        if (this.status !== "playing") return;
+        this.pendingOutcome =
           waveNumber >= campaignConfig.totalWaves ? "victory" : "wave-clear";
+      }),
+      loop.on("finalizeOutcome", () => {
+        if (!this.pendingOutcome) return;
+        const outcome = this.pendingOutcome;
+        this.pendingOutcome = undefined;
         this.finish(loop, outcome);
       }),
       loop.on("campaign:nextWave", () => this.advanceWave(loop)),
@@ -55,6 +66,7 @@ export class RunState {
     if (this.currentWave >= campaignConfig.totalWaves) return;
     this.currentWave += 1;
     this.status = "playing";
+    this.pendingOutcome = undefined;
     loop.emit({ type: "wave:start", waveNumber: this.currentWave });
   }
 }

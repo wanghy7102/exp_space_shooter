@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { playerConfig } from "../../src/config";
 import { scoringConfig } from "../../src/config/campaign";
-import { canContinueCheckpoint } from "../../src/game/CheckpointSystem";
+import {
+  canContinueCheckpoint,
+  isValidCheckpoint,
+} from "../../src/game/CheckpointSystem";
 import {
   CheckpointStorage,
   checkpointStorageKey,
@@ -211,7 +214,7 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
     });
   });
 
-  it("emits upgrade:granted strictly before checkpoint:save and persists earned upgrades together", () => {
+  it("emits score:bonusesSettled, upgrade:granted, checkpoint:save, and checkpoint:saved strictly before run:ended", () => {
     const fake = createMemoryStorage();
     const world = createTestWorld({
       startWave: 5,
@@ -220,19 +223,45 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
     const order: string[] = [];
     world.loop.observe((event) => {
       if (
+        event.type === "score:bonusesSettled" ||
         event.type === "upgrade:granted" ||
         event.type === "checkpoint:save" ||
-        event.type === "checkpoint:saved"
+        event.type === "checkpoint:saved" ||
+        event.type === "run:ended"
       ) {
         order.push(event.type);
       }
     });
 
-    world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
+    // Advance Wave 5 via real ticks so evaluateOutcome -> finalizeOutcome runs in full.
+    for (let tick = 1; tick <= 220; tick++) {
+      world.stepTicks(1);
+      for (const enemy of world.snapshot.enemies) {
+        world.loop.emit({
+          type: "collision:playerShotHitEnemy",
+          projectileId: 100 + tick,
+          enemyId: enemy.id,
+          damage: enemy.hp,
+        });
+      }
+      const boss = world.snapshot.boss;
+      if (boss && boss.y > 0) {
+        world.loop.emit({
+          type: "collision:playerShotHitEnemy",
+          projectileId: 900 + tick,
+          enemyId: boss.id,
+          damage: boss.maxHp,
+        });
+      }
+      if (world.snapshot.status === "wave-clear") break;
+    }
+
     expect(order).toEqual([
+      "score:bonusesSettled",
       "upgrade:granted",
       "checkpoint:save",
       "checkpoint:saved",
+      "run:ended",
     ]);
 
     const raw = fake.data.get(checkpointStorageKey);
@@ -263,7 +292,7 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
     expect(firstLoad.error).toBeNull();
     expect(firstLoad.checkpoint).toEqual(validSave);
 
-    // Failed write preserves the previously valid save in storage and memory.
+    // Failed write preserves the previously valid save in storage AND snapshot memory.
     const world = createTestWorld({
       startWave: 10,
       initialUpgrades: ["plasma-core-1"],
@@ -278,7 +307,35 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
     expect(JSON.parse(fake.data.get(checkpointStorageKey) ?? "{}")).toEqual(
       validSave,
     );
-    expect(world.render().checkpoint?.storageError).toContain("preserved");
+    expect(world.render().checkpoint?.record).toEqual(validSave);
+    expect(world.snapshot.checkpoint?.storageError).toContain("preserved");
+
+    // Failed read (getItem throwing) reports recovery error without crashing.
+    fake.setFailGet(true);
+    const readError = new CheckpointStorage(fake.storage).load();
+    expect(readError.checkpoint).toBeNull();
+    expect(readError.error).toMatch(/could not read/i);
+    fake.setFailGet(false);
+
+    // Reject invalid schema variants explicitly in isValidCheckpoint.
+    expect(isValidCheckpoint({ ...validSave, version: 2 })).toBe(false);
+    expect(
+      isValidCheckpoint({
+        ...validSave,
+        campaignCompleted: true,
+        nextWave: 6,
+      }),
+    ).toBe(false);
+    expect(isValidCheckpoint({ ...validSave, upgrades: [] })).toBe(false);
+    expect(
+      isValidCheckpoint({
+        ...validSave,
+        upgrades: ["plasma-core-1", "plasma-core-1"],
+      }),
+    ).toBe(false);
+    expect(isValidCheckpoint({ ...validSave, upgrades: ["unknown-mod"] })).toBe(
+      false,
+    );
 
     // Malformed JSON and read errors never crash and offer no unearned checkpoint.
     const badJsonStorage = new CheckpointStorage(
@@ -344,7 +401,8 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
       campaignCompleted: false,
     });
 
-    // Advance into wave 11 and lose the last life.
+    // Advance into wave 11 after finalizing wave 10 and lose the last life.
+    wave10.loop.emit({ type: "finalizeOutcome" });
     wave10.loop.emit({ type: "campaign:nextWave" });
     wave10.stepTicks(1);
     expect(wave10.snapshot.wave?.waveNumber).toBe(11);

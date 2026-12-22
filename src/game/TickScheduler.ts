@@ -32,6 +32,7 @@ export function scheduleTicks(
         { type: "collectColliders" },
         { type: "resolveCollisions" },
         { type: "evaluateOutcome" },
+        { type: "finalizeOutcome" },
       );
     }),
   ]);

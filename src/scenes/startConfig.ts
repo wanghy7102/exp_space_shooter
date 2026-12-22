@@ -59,7 +59,7 @@ function readFixtureParams(search: string) {
   };
 }
 
-/** Build a fresh Wave 1 start configuration with optional checkpoint-prompt status. */
+/** Build a start configuration from a loaded checkpoint with fresh lives and zero score. */
 function fromCheckpoint(
   loaded: CheckpointRecord,
   initialStatus: RunStatus,

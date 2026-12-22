@@ -150,6 +150,7 @@ export function drawPickupShape(
   graphics.fillCircle(pickup.x, pickup.y, r);
   graphics.fillStyle(pickupCoreColor, 0.95);
   if (pickup.kind === "shield") {
+    graphics.lineStyle(2, pickupCoreColor, 0.95);
     graphics.strokeCircle(pickup.x, pickup.y, r * 0.55);
     return;
   }

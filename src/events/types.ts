@@ -111,6 +111,7 @@ export type Events = {
   collectColliders: { type: "collectColliders" };
   resolveCollisions: { type: "resolveCollisions" };
   evaluateOutcome: { type: "evaluateOutcome" };
+  finalizeOutcome: { type: "finalizeOutcome" };
   render: { type: "render" };
   present: { type: "present" };
 

@@ -218,12 +218,10 @@ export function isBossWaveNumber(waveNumber: number): boolean {
   return (campaignConfig.bossWaves as readonly number[]).includes(waveNumber);
 }
 
-/** Return the deterministic wave definition for wave 1..30 (clamped to bounds). */
+/** Return the deterministic wave definition for wave 1..30 (non-finite defaults to 1). */
 export function getWaveDefinition(waveNumber: number): WaveDefinition {
-  const clamped = Math.max(
-    1,
-    Math.min(Math.trunc(waveNumber), campaignConfig.totalWaves),
-  );
+  const safeWave = Number.isFinite(waveNumber) ? Math.trunc(waveNumber) : 1;
+  const clamped = Math.max(1, Math.min(safeWave, campaignConfig.totalWaves));
   const defined = allWaveDefinitions[clamped];
   if (defined) return defined;
   return {

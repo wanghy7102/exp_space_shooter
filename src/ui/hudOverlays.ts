@@ -1,3 +1,5 @@
+import { playerConfig } from "../config";
+import { campaignConfig } from "../config/campaign";
 import type {
   CheckpointSnapshot,
   RunOutcome,
@@ -24,7 +26,7 @@ export function presentCheckpointPrompt(
   const nextWave = checkpoint?.record?.nextWave ?? 1;
   const upgradeCount = checkpoint?.record?.upgrades.length ?? 0;
   elements.outcome.textContent = "Checkpoint Ready";
-  elements.detail.textContent = `Resume at Wave ${nextWave} with ${upgradeCount} upgrade(s), 3 lives, and 0 points?`;
+  elements.detail.textContent = `Resume at Wave ${nextWave} with ${upgradeCount} upgrade(s), ${playerConfig.initialLives} lives, and 0 points?`;
   elements.bonusBreakdown.hidden = true;
   elements.nextWaveButton.hidden = true;
   elements.continueButton.hidden = false;
@@ -62,7 +64,7 @@ export function presentOutcomeOverlay(
   }
   if (outcome === "victory") {
     elements.outcome.textContent = "Victory";
-    elements.detail.textContent = `All 30 waves cleared.${rewardLine}`;
+    elements.detail.textContent = `All ${campaignConfig.totalWaves} waves cleared.${rewardLine}`;
     elements.nextWaveButton.hidden = true;
     elements.continueButton.hidden = true;
     elements.retryButton.textContent = "Play Again";
@@ -82,8 +84,8 @@ function presentGameOverOverlay(
   const nextWave = checkpoint?.record?.nextWave;
   elements.outcome.textContent = "Game Over";
   elements.detail.textContent = canContinue
-    ? `Out of lives. Continue from Wave ${nextWave} with 3 lives, saved upgrades, and 0 points, or retry.`
-    : "Out of lives. Press Enter, R, Space, or click Retry to try again.";
+    ? `Out of lives. Continue from Wave ${nextWave} with ${playerConfig.initialLives} lives, saved upgrades, and 0 points, or retry.`
+    : "Out of lives. Press Enter, R, or Space on Retry to try again.";
   elements.bonusBreakdown.hidden = true;
   elements.nextWaveButton.hidden = true;
   elements.continueButton.hidden = !canContinue;
