@@ -5,21 +5,132 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Space Shooter</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
-        background: #080e1b;
-        color: #72ebd9;
-        text-align: center;
-        font: 16px monospace;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 12px;
+        background: #060b16;
+        color: #d8f7f2;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       }
-      main {
-        height: 75vh;
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: 0.08em;
+        color: #72ebd9;
+      }
+      .hud {
+        width: 480px;
+        max-width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 12px;
+        border: 1px solid #294564;
+        background: #0b1324;
+        font-size: 13px;
+      }
+      .badge {
+        padding: 2px 6px;
+        border: 1px solid #294564;
+        color: #9bb4d4;
+      }
+      .badge[data-active="true"] {
+        border-color: #72ebd9;
+        color: #72ebd9;
+      }
+      .stage {
+        position: relative;
+        width: 480px;
+        max-width: 100%;
+        height: 640px;
+        max-height: 75vh;
+        border: 1px solid #294564;
+        background: #0b1324;
+      }
+      #playfield {
+        width: 100%;
+        height: 100%;
+      }
+      .overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 24px;
+        text-align: center;
+        background: rgba(6, 11, 22, 0.84);
+      }
+      .overlay[hidden] {
+        display: none;
+      }
+      .overlay h2 {
+        margin: 0;
+        font-size: 28px;
+        color: #72ebd9;
+      }
+      .overlay p {
+        margin: 0;
+        max-width: 320px;
+        font-size: 14px;
+        color: #d8f7f2;
+      }
+      .overlay button {
+        padding: 10px 22px;
+        border: 2px solid #72ebd9;
+        background: #0f2438;
+        color: #e8fffb;
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .overlay button:focus-visible {
+        outline: 2px solid #ffe066;
+        outline-offset: 2px;
+      }
+      .controls {
+        margin: 0;
+        font-size: 12px;
+        color: #9bb4d4;
       }
     </style>
   </head>
   <body>
     <h1>Space Shooter</h1>
-    <main aria-label="Calibration grid"></main>
+    <header class="hud" aria-label="Game status">
+      <span>Wave 1</span>
+      <span>Lives: <strong data-testid="lives">3</strong></span>
+      <span>Remaining: <strong data-testid="enemies-remaining">6</strong></span>
+      <span class="badge" data-testid="shield-status" data-active="false"
+        >VULNERABLE</span
+      >
+      <span hidden data-testid="run-status">playing</span>
+    </header>
+    <main class="stage" aria-label="Space Shooter playfield">
+      <div id="playfield"></div>
+      <section
+        class="overlay"
+        data-testid="run-overlay"
+        aria-live="polite"
+        hidden
+      >
+        <h2 data-testid="run-outcome">Wave Clear</h2>
+        <p data-testid="run-detail"></p>
+        <button type="button" data-testid="retry-button">Retry</button>
+      </section>
+    </main>
+    <p class="controls">WASD / Arrows: Move · Space: Fire · Enter / R: Retry</p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

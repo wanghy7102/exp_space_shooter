@@ -21,3 +21,6 @@ it("advances six times in 100 ms across frame partitions", () => {
 });
 it("bounds catch-up after suspension", () =>
   expect(countMoves([5000])).toBe(6));
+
+it("ignores non-finite and negative frame deltas without poisoning tick credit", () =>
+  expect(countMoves([Number.NaN, -50, 100])).toBe(6));

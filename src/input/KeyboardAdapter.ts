@@ -1,0 +1,176 @@
+import {
+  combineUnsubscribes,
+  type EventLoop,
+  type Unsubscribe,
+} from "../events/EventLoop";
+import type { AxisInput, Events } from "../events/types";
+
+const upCodes = new Set(["KeyW", "ArrowUp"]);
+const downCodes = new Set(["KeyS", "ArrowDown"]);
+const leftCodes = new Set(["KeyA", "ArrowLeft"]);
+const rightCodes = new Set(["KeyD", "ArrowRight"]);
+const preventedCodes = new Set([
+  "Space",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+]);
+
+/** Return true if a keyboard event code maps to any movement direction. */
+function isMovementCode(code: string): boolean {
+  return (
+    upCodes.has(code) ||
+    downCodes.has(code) ||
+    leftCodes.has(code) ||
+    rightCodes.has(code)
+  );
+}
+
+/** Return true if any code in `group` is currently held down. */
+function isAnyHeld(
+  heldCodes: ReadonlySet<string>,
+  group: ReadonlySet<string>,
+): boolean {
+  for (const code of group) {
+    if (heldCodes.has(code)) return true;
+  }
+  return false;
+}
+
+/** Convert held movement keys into a clamped axis tuple in `[-1, 0, 1]`. */
+function computeAxes(heldCodes: ReadonlySet<string>): {
+  readonly x: AxisInput;
+  readonly y: AxisInput;
+} {
+  const x = (Number(isAnyHeld(heldCodes, rightCodes)) -
+    Number(isAnyHeld(heldCodes, leftCodes))) as AxisInput;
+  const y = (Number(isAnyHeld(heldCodes, downCodes)) -
+    Number(isAnyHeld(heldCodes, upCodes))) as AxisInput;
+  return { x, y };
+}
+
+interface KeyboardState {
+  readonly heldCodes: Set<string>;
+  fireHeld: boolean;
+  runEnded: boolean;
+  lastX: AxisInput;
+  lastY: AxisInput;
+}
+
+/** Return true when the event target is a native button element (browser-safe). */
+function isButtonTarget(target: EventTarget | null): boolean {
+  if (
+    typeof HTMLButtonElement !== "undefined" &&
+    target instanceof HTMLButtonElement
+  ) {
+    return true;
+  }
+  return (
+    target !== null &&
+    typeof target === "object" &&
+    "tagName" in target &&
+    (target as { readonly tagName?: unknown }).tagName === "BUTTON"
+  );
+}
+
+/** Route retry keys (`R` and non-button `Enter`) once a run has ended. */
+function handleEndedKeyDown(event: KeyboardEvent, onRetry: () => void): void {
+  if (event.code === "KeyR") {
+    onRetry();
+    return;
+  }
+  if (event.code === "Enter" && !isButtonTarget(event.target)) {
+    onRetry();
+  }
+}
+
+/** Emit a movement command only when the combined directional axis changes. */
+function syncAxes(loop: EventLoop<Events>, state: KeyboardState): void {
+  const next = computeAxes(state.heldCodes);
+  if (next.x === state.lastX && next.y === state.lastY) return;
+  state.lastX = next.x;
+  state.lastY = next.y;
+  loop.emit({ type: "input:move", x: next.x, y: next.y });
+}
+
+/** Handle a non-repeating keydown during active play or end-of-run state. */
+function processKeyDown(
+  event: KeyboardEvent,
+  loop: EventLoop<Events>,
+  state: KeyboardState,
+  onRetry: () => void,
+): void {
+  // Let the focused Retry button handle Space with its native click behavior.
+  if (state.runEnded && event.code === "Space" && isButtonTarget(event.target))
+    return;
+  if (preventedCodes.has(event.code)) event.preventDefault();
+  if (event.repeat) return;
+
+  if (state.runEnded) {
+    handleEndedKeyDown(event, onRetry);
+    return;
+  }
+  if (event.code === "Space") {
+    if (!state.fireHeld) {
+      state.fireHeld = true;
+      loop.emit({ type: "input:fire" });
+    }
+    return;
+  }
+  if (isMovementCode(event.code)) {
+    state.heldCodes.add(event.code);
+    syncAxes(loop, state);
+  }
+}
+
+/**
+ * Translate keyboard input into `input:move` and non-repeating `input:fire`
+ * events, clear held keys on focus loss or run end, and route retry keys.
+ */
+export class KeyboardAdapter {
+  /** Attach window keyboard and blur listeners and return a full cleanup handle. */
+  connect(
+    loop: EventLoop<Events>,
+    onRetry: () => void,
+    target: Window = window,
+  ): Unsubscribe {
+    const state: KeyboardState = {
+      heldCodes: new Set<string>(),
+      fireHeld: false,
+      runEnded: false,
+      lastX: 0,
+      lastY: 0,
+    };
+    const clearHeldInputs = (): void => {
+      state.heldCodes.clear();
+      state.fireHeld = false;
+      syncAxes(loop, state);
+    };
+    const onKeyDown = (event: KeyboardEvent): void =>
+      processKeyDown(event, loop, state, onRetry);
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (event.code === "Space") {
+        state.fireHeld = false;
+      } else if (state.heldCodes.delete(event.code)) {
+        syncAxes(loop, state);
+      }
+    };
+
+    target.addEventListener("keydown", onKeyDown);
+    target.addEventListener("keyup", onKeyUp);
+    target.addEventListener("blur", clearHeldInputs);
+
+    const stopRunEnded = loop.on("run:ended", () => {
+      state.runEnded = true;
+      clearHeldInputs();
+    });
+
+    return combineUnsubscribes([
+      stopRunEnded,
+      () => target.removeEventListener("keydown", onKeyDown),
+      () => target.removeEventListener("keyup", onKeyUp),
+      () => target.removeEventListener("blur", clearHeldInputs),
+    ]);
+  }
+}
