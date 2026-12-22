@@ -1,5 +1,3 @@
-import { simulationConfig } from "../config";
-import { upgradeCatalog } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -7,26 +5,33 @@ import {
 } from "../events/EventLoop";
 import type {
   BossSnapshot,
+  CheckpointSnapshot,
   Events,
   PlayerSnapshot,
-  RunOutcome,
   RunStatus,
+  ScoreSnapshot,
   UpgradeId,
   WaveSnapshot,
 } from "../events/types";
+import { presentCheckpointPrompt, presentOutcomeOverlay } from "./hudOverlays";
+import { describeActivePickups } from "./hudText";
 
 export interface HudCallbacks {
   readonly onRetry: () => void;
   readonly onNextWave: () => void;
+  readonly onContinue: () => void;
 }
 
 const hudSelectors = {
   waveNumber: "wave-number",
   lives: "lives",
+  score: "score",
+  combo: "combo",
   remaining: "enemies-remaining",
   shield: "shield-status",
   pickupBadge: "pickup-status",
   upgradesCount: "upgrades-count",
+  storageNotice: "storage-notice",
   bossHud: "boss-hud",
   bossName: "boss-name",
   bossWarning: "boss-warning",
@@ -35,28 +40,18 @@ const hudSelectors = {
   overlay: "run-overlay",
   outcome: "run-outcome",
   detail: "run-detail",
+  bonusBreakdown: "bonus-breakdown",
   nextWaveButton: "next-wave-button",
+  continueButton: "continue-button",
   retryButton: "retry-button",
 } as const;
 
 type HudElements = {
   readonly [K in keyof typeof hudSelectors]: K extends
-    "nextWaveButton" | "retryButton"
+    "nextWaveButton" | "continueButton" | "retryButton"
     ? HTMLButtonElement
     : HTMLElement;
 };
-
-/** Format remaining ticks as compact tenths of seconds. */
-function formatSeconds(ticks: number): string {
-  return (ticks / simulationConfig.ticksPerSecond).toFixed(1);
-}
-
-/** Look up a human-readable upgrade label by ID. */
-function upgradeName(upgradeId: UpgradeId): string {
-  return (
-    upgradeCatalog.find((entry) => entry.id === upgradeId)?.name ?? upgradeId
-  );
-}
 
 /** Query and validate all DOM elements declared in `hudSelectors`. */
 function queryHudElements(): HudElements | undefined {
@@ -72,29 +67,20 @@ function queryHudElements(): HudElements | undefined {
   return result as HudElements;
 }
 
-/** Build the compact pickup timer label for the HUD badge. */
-function describeActivePickups(player: PlayerSnapshot): string {
-  const parts: string[] = [];
-  if (player.tempShieldTicks > 0) {
-    parts.push(`SHIELD ${formatSeconds(player.tempShieldTicks)}s`);
-  }
-  if (player.tempOverchargeTicks > 0) {
-    parts.push(`OVERCHARGE ${formatSeconds(player.tempOverchargeTicks)}s`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : "NO PICKUP";
-}
-
 /**
- * Mirror live campaign state, active temporary pickup timers, boss health and
- * telegraph warnings, and end-of-wave / end-of-run overlays into the DOM.
+ * Mirror live campaign state, score/combo, pickup timers, boss health/warning,
+ * storage notices, and wave-clear / checkpoint / game-over / victory overlays.
  */
 export class HudAdapter {
   private player: PlayerSnapshot | undefined;
   private wave: WaveSnapshot | undefined;
   private boss: BossSnapshot | undefined;
+  private score: ScoreSnapshot | undefined;
+  private checkpoint: CheckpointSnapshot | undefined;
   private status: RunStatus = "playing";
   private lastWaveUpgrade: UpgradeId | undefined;
   private readonly lastText = new Map<string, string>();
+  private checkpointPromptShown = false;
 
   /** Bind HUD updates and overlay actions, cleaning up on scene shutdown. */
   connect(loop: EventLoop<Events>, callbacks: HudCallbacks): Unsubscribe {
@@ -104,15 +90,18 @@ export class HudAdapter {
     this.resetOverlay(elements);
     const onRetryClick = (): void => callbacks.onRetry();
     const onNextWaveClick = (): void => callbacks.onNextWave();
+    const onContinueClick = (): void => callbacks.onContinue();
     elements.retryButton.addEventListener("click", onRetryClick);
     elements.nextWaveButton.addEventListener("click", onNextWaveClick);
+    elements.continueButton.addEventListener("click", onContinueClick);
 
-    const stopEvents = this.subscribeEvents(loop, elements);
     return combineUnsubscribes([
-      stopEvents,
+      this.subscribeEvents(loop, elements),
       () => elements.retryButton.removeEventListener("click", onRetryClick),
       () =>
         elements.nextWaveButton.removeEventListener("click", onNextWaveClick),
+      () =>
+        elements.continueButton.removeEventListener("click", onContinueClick),
       () => this.resetOverlay(elements),
     ]);
   }
@@ -132,6 +121,12 @@ export class HudAdapter {
       loop.on("render:boss", ({ boss }) => {
         this.boss = boss;
       }),
+      loop.on("render:score", ({ score }) => {
+        this.score = score;
+      }),
+      loop.on("render:checkpoint", ({ checkpoint }) => {
+        this.checkpoint = checkpoint;
+      }),
       loop.on("render:run", ({ status }) => {
         this.status = status;
       }),
@@ -143,9 +138,17 @@ export class HudAdapter {
         this.resetOverlay(elements);
       }),
       loop.on("present", () => this.sync(elements)),
-      loop.on("run:ended", ({ outcome }) =>
-        this.showOutcome(elements, outcome),
-      ),
+      loop.on("run:ended", ({ outcome }) => {
+        this.setText("status", elements.runStatus, outcome);
+        presentOutcomeOverlay(
+          elements,
+          outcome,
+          this.wave?.waveNumber ?? 1,
+          this.lastWaveUpgrade,
+          this.score,
+          this.checkpoint,
+        );
+      }),
     ]);
   }
 
@@ -158,15 +161,23 @@ export class HudAdapter {
 
   /** Hide the overlay and restore active-play button visibility. */
   private resetOverlay(elements: HudElements): void {
+    this.checkpointPromptShown = false;
     elements.overlay.hidden = true;
     elements.nextWaveButton.hidden = true;
+    elements.continueButton.hidden = true;
+    elements.bonusBreakdown.hidden = true;
     elements.retryButton.hidden = false;
     this.setText("status", elements.runStatus, "playing");
   }
 
-  /** Sync live player, wave, pickup, upgrade, and boss indicators. */
+  /** Sync live player, score, wave, boss, storage, and checkpoint-prompt UI. */
   private sync(elements: HudElements): void {
     if (this.player) this.syncPlayer(elements, this.player);
+    if (this.score) {
+      this.setText("score", elements.score, String(this.score.score));
+      this.setText("combo", elements.combo, `${this.score.comboMultiplier}x`);
+      elements.combo.dataset.active = String(this.score.comboMultiplier > 1);
+    }
     if (this.wave) {
       this.setText(
         "wave",
@@ -180,7 +191,13 @@ export class HudAdapter {
       );
     }
     this.syncBoss(elements, this.boss);
+    this.syncStorageNotice(elements, this.checkpoint);
     this.setText("status", elements.runStatus, this.status);
+
+    if (this.status === "checkpoint-prompt" && !this.checkpointPromptShown) {
+      this.checkpointPromptShown = true;
+      presentCheckpointPrompt(elements, this.checkpoint);
+    }
   }
 
   /** Sync player lives, invulnerability badge, pickup timers, and upgrade count. */
@@ -220,32 +237,17 @@ export class HudAdapter {
     elements.bossWarning.hidden = !boss.telegraphing;
   }
 
-  /** Reveal the wave-clear, game-over, or victory overlay with proper focus. */
-  private showOutcome(elements: HudElements, outcome: RunOutcome): void {
-    this.setText("status", elements.runStatus, outcome);
-    const waveNumber = this.wave?.waveNumber ?? 1;
-    const rewardLine = this.lastWaveUpgrade
-      ? ` Upgrade earned: ${upgradeName(this.lastWaveUpgrade)}.`
-      : "";
-
-    if (outcome === "wave-clear") {
-      elements.outcome.textContent = "Wave Clear";
-      elements.detail.textContent = `Wave ${waveNumber} cleared.${rewardLine}`;
-      elements.nextWaveButton.hidden = false;
-      elements.retryButton.textContent = "Restart Wave 1";
-      elements.overlay.hidden = false;
-      elements.nextWaveButton.focus();
+  /** Show or hide the storage recovery warning banner. */
+  private syncStorageNotice(
+    elements: HudElements,
+    checkpoint: CheckpointSnapshot | undefined,
+  ): void {
+    const message = checkpoint?.storageError;
+    if (!message) {
+      elements.storageNotice.hidden = true;
       return;
     }
-
-    const isVictory = outcome === "victory";
-    elements.outcome.textContent = isVictory ? "Victory" : "Game Over";
-    elements.detail.textContent = isVictory
-      ? `All 30 waves cleared.${rewardLine}`
-      : "Out of lives. Press Enter, R, Space, or click Retry to try again.";
-    elements.nextWaveButton.hidden = true;
-    elements.retryButton.textContent = isVictory ? "Play Again" : "Retry";
-    elements.overlay.hidden = false;
-    elements.retryButton.focus();
+    elements.storageNotice.hidden = false;
+    this.setText("storageNotice", elements.storageNotice, message);
   }
 }

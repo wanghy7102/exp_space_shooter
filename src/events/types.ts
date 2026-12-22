@@ -73,6 +73,36 @@ export interface WaveSnapshot {
   readonly remainingEnemies: number;
 }
 
+export interface WaveBonusBreakdown {
+  readonly waveNumber: number;
+  readonly accuracyRatio: number;
+  readonly accuracyBonus: number;
+  readonly survivalBonus: number;
+  readonly flawlessBonus: number;
+  readonly totalBonus: number;
+}
+
+export interface ScoreSnapshot {
+  readonly score: number;
+  readonly comboMultiplier: number;
+  readonly comboTimerTicks: number;
+  readonly lastBonuses: WaveBonusBreakdown | undefined;
+}
+
+export interface CheckpointRecord {
+  readonly version: 1;
+  readonly completedBossWave: number;
+  readonly nextWave: number | null;
+  readonly upgrades: readonly UpgradeId[];
+  readonly campaignCompleted: boolean;
+}
+
+export interface CheckpointSnapshot {
+  readonly record: CheckpointRecord | null;
+  readonly canContinue: boolean;
+  readonly storageError: string | null;
+}
+
 export type Events = {
   // Ordered simulation and frame phases.
   advance: { type: "advance" };
@@ -210,6 +240,28 @@ export type Events = {
     waveNumber: number;
     isBossWave: boolean;
   };
+  "score:updated": {
+    type: "score:updated";
+    score: number;
+    comboMultiplier: number;
+    comboTimerTicks: number;
+  };
+  "score:bonusesSettled": {
+    type: "score:bonusesSettled";
+    breakdown: WaveBonusBreakdown;
+  };
+  "checkpoint:save": {
+    type: "checkpoint:save";
+    checkpoint: CheckpointRecord;
+  };
+  "checkpoint:saved": {
+    type: "checkpoint:saved";
+    checkpoint: CheckpointRecord;
+  };
+  "checkpoint:error": {
+    type: "checkpoint:error";
+    message: string;
+  };
   "run:ended": { type: "run:ended"; outcome: RunOutcome };
 
   // Render snapshots emitted during `render` and drawn on `present`.
@@ -228,5 +280,10 @@ export type Events = {
     projectiles: readonly ProjectileSnapshot[];
   };
   "render:wave": { type: "render:wave"; wave: WaveSnapshot };
+  "render:score": { type: "render:score"; score: ScoreSnapshot };
+  "render:checkpoint": {
+    type: "render:checkpoint";
+    checkpoint: CheckpointSnapshot;
+  };
   "render:run": { type: "render:run"; status: RunStatus };
 };

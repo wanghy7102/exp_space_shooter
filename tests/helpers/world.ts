@@ -12,20 +12,29 @@ import {
 } from "../../src/events/EventLoop";
 import type {
   BossSnapshot,
+  CheckpointRecord,
+  CheckpointSnapshot,
   EnemySnapshot,
   Events,
   PickupSnapshot,
   PlayerSnapshot,
   ProjectileSnapshot,
   RunStatus,
+  ScoreSnapshot,
   WaveSnapshot,
 } from "../../src/events/types";
+import { CheckpointSystem } from "../../src/game/CheckpointSystem";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
 import { GameSession } from "../../src/game/GameSession";
 import { RunState } from "../../src/game/RunState";
+import { ScoringSystem } from "../../src/game/ScoringSystem";
 import { scheduleTicks } from "../../src/game/TickScheduler";
 import { UpgradeSystem } from "../../src/game/UpgradeSystem";
 import { WaveDirector } from "../../src/game/WaveDirector";
+import {
+  CheckpointStorage,
+  type StorageLike,
+} from "../../src/storage/CheckpointStorage";
 
 export interface WorldSnapshot {
   player: PlayerSnapshot | undefined;
@@ -34,6 +43,8 @@ export interface WorldSnapshot {
   pickups: readonly PickupSnapshot[];
   projectiles: readonly ProjectileSnapshot[];
   wave: WaveSnapshot | undefined;
+  score: ScoreSnapshot | undefined;
+  checkpoint: CheckpointSnapshot | undefined;
   status: RunStatus;
 }
 
@@ -42,7 +53,10 @@ export interface TestWorldOptions {
   readonly startWave?: number;
   readonly customWave?: WaveDefinition;
   readonly initialLives?: number;
+  readonly initialScore?: number;
   readonly initialUpgrades?: readonly UpgradeId[];
+  readonly initialCheckpoint?: CheckpointRecord | null;
+  readonly storage?: StorageLike | null;
 }
 
 export interface TestWorld {
@@ -71,6 +85,8 @@ export function createTestWorld(
     pickups: [],
     projectiles: [],
     wave: undefined,
+    score: undefined,
+    checkpoint: undefined,
     status: "playing",
   };
 
@@ -81,10 +97,27 @@ export function createTestWorld(
         customWave: options.customWave,
       });
 
-  const disconnect = combineUnsubscribes([
+  const storage =
+    options.storage !== undefined
+      ? new CheckpointStorage(options.storage)
+      : undefined;
+  const loadResult = storage ? storage.load() : undefined;
+  const seedCheckpoint =
+    options.initialCheckpoint !== undefined
+      ? options.initialCheckpoint
+      : (loadResult?.checkpoint ?? null);
+
+  const subscriptions: Unsubscribe[] = [
     scheduleTicks(loop),
     waveDirector.connect(loop),
+    new ScoringSystem({
+      initialScore: options.initialScore,
+      initialLives: options.initialLives,
+    }).connect(loop),
     new UpgradeSystem(options.initialUpgrades).connect(loop),
+    new CheckpointSystem(seedCheckpoint, loadResult?.error ?? null).connect(
+      loop,
+    ),
     new CollisionResolver().connect(loop),
     new RunState({ initialWave: startWave }).connect(loop),
     new Player({
@@ -113,16 +146,23 @@ export function createTestWorld(
     loop.on("render:wave", ({ wave }) => {
       snapshot.wave = wave;
     }),
+    loop.on("render:score", ({ score }) => {
+      snapshot.score = score;
+    }),
+    loop.on("render:checkpoint", ({ checkpoint }) => {
+      snapshot.checkpoint = checkpoint;
+    }),
     loop.on("render:run", ({ status }) => {
       snapshot.status = status;
     }),
-  ]);
+  ];
+  if (storage) subscriptions.push(storage.connect(loop));
 
+  const disconnect = combineUnsubscribes(subscriptions);
   const render = (): WorldSnapshot => {
     loop.emitPhases({ type: "render" }, { type: "present" });
     return snapshot;
   };
-
   const stepTicks = (count: number): void => {
     for (let i = 0; i < count; i++) {
       loop.emit({ type: "advance" });

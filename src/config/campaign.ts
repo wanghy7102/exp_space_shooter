@@ -19,6 +19,21 @@ export const campaignConfig = {
 const pickupWidth = 20;
 const pickupHeight = 20;
 
+/** Provisional M2 scoring and combo tuning (rates per 60 Hz simulation tick). */
+export const scoringConfig = {
+  enemyPoints: {
+    straight: 100,
+    zigzag: 150,
+    shooter: 200,
+  },
+  bossPoints: 1000,
+  comboWindowTicks: 120, // 2.0 s between consecutive kills
+  maxComboMultiplier: 5,
+  accuracyMaxBonus: 500,
+  survivalBonusPerLife: 100,
+  flawlessBonus: 500,
+} as const;
+
 /** Provisional M2 temporary pickup tuning (all durations at 60 Hz). */
 export const pickupConfig = {
   width: pickupWidth,

@@ -1,0 +1,374 @@
+import { describe, expect, it } from "vitest";
+import { playerConfig } from "../../src/config";
+import { scoringConfig } from "../../src/config/campaign";
+import { canContinueCheckpoint } from "../../src/game/CheckpointSystem";
+import {
+  CheckpointStorage,
+  checkpointStorageKey,
+  type StorageLike,
+} from "../../src/storage/CheckpointStorage";
+import { createTestWorld } from "../helpers/world";
+
+/** Create an in-memory StorageLike fake with optional read/write failure toggles. */
+function createMemoryStorage(initial?: Record<string, string>) {
+  const data = new Map<string, string>(Object.entries(initial ?? {}));
+  let failGet = false;
+  let failSet = false;
+  const storage: StorageLike = {
+    getItem: (key) => {
+      if (failGet) throw new Error("read denied");
+      return data.get(key) ?? null;
+    },
+    setItem: (key, value) => {
+      if (failSet) throw new Error("quota exceeded");
+      data.set(key, value);
+    },
+  };
+  return {
+    storage,
+    data,
+    setFailGet: (value: boolean) => {
+      failGet = value;
+    },
+    setFailSet: (value: boolean) => {
+      failSet = value;
+    },
+  };
+}
+
+describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
+  it("scores kills with combo growth, cap, timeout reset, damage reset, and duplicate kill suppression", () => {
+    const world = createTestWorld([{ tick: 10_000, kind: "straight", x: 100 }]);
+
+    // Kill 1 (straight, 1x = 100)
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 1,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    });
+    // Duplicate kill event for enemyId 1 must be ignored.
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 1,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    });
+    expect(world.render().score?.score).toBe(100);
+    expect(world.snapshot.score?.comboMultiplier).toBe(1);
+
+    // Consecutive kills inside 120-tick combo window: 2x, 3x, 4x, 5x, capped at 5x.
+    world.stepTicks(10);
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 2,
+      kind: "zigzag",
+      x: 100,
+      y: 100,
+    }); // 150 * 2 = 300 (total 400)
+    world.stepTicks(10);
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 3,
+      kind: "shooter",
+      x: 100,
+      y: 100,
+    }); // 200 * 3 = 600 (total 1000)
+    world.stepTicks(10);
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 4,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    }); // 100 * 4 = 400 (total 1400)
+    world.stepTicks(10);
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 5,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    }); // 100 * 5 = 500 (total 1900)
+    world.stepTicks(10);
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 6,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    }); // 100 * 5 = 500 (total 2400)
+
+    expect(world.render().score?.score).toBe(2400);
+    expect(world.snapshot.score?.comboMultiplier).toBe(
+      scoringConfig.maxComboMultiplier,
+    );
+
+    // Wait past combo window -> multiplier resets to 1x.
+    world.stepTicks(scoringConfig.comboWindowTicks);
+    expect(world.snapshot.score?.comboMultiplier).toBe(1);
+
+    // Build a 2x combo then break it with damage.
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 7,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    }); // +100 -> 2500
+    world.stepTicks(5);
+    world.loop.emit({
+      type: "enemy:killed",
+      enemyId: 8,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    }); // +200 -> 2700 (combo 2x)
+    expect(world.render().score?.comboMultiplier).toBe(2);
+
+    world.loop.emit({ type: "player:hit", source: "enemy" });
+    expect(world.render().score?.comboMultiplier).toBe(1);
+    expect(world.snapshot.score?.score).toBe(2700);
+  });
+
+  it("settles accuracy, survival, and flawless bonuses once and handles zero shots and damage", () => {
+    // Case 1: Zero shots fired, undamaged wave -> accuracy 0, survival 300, flawless 500 = 800.
+    const pacifist = createTestWorld([{ tick: 1, kind: "straight", x: 100 }]);
+    const settled: number[] = [];
+    pacifist.loop.on("score:bonusesSettled", ({ breakdown }) =>
+      settled.push(breakdown.totalBonus),
+    );
+    pacifist.loop.emit({
+      type: "wave:cleared",
+      waveNumber: 1,
+      isBossWave: false,
+    });
+    pacifist.loop.emit({
+      type: "wave:cleared",
+      waveNumber: 1,
+      isBossWave: false,
+    });
+    expect(settled).toEqual([800]);
+    expect(pacifist.render().score?.lastBonuses).toEqual({
+      waveNumber: 1,
+      accuracyRatio: 0,
+      accuracyBonus: 0,
+      survivalBonus: 300,
+      flawlessBonus: 500,
+      totalBonus: 800,
+    });
+    expect(pacifist.snapshot.score?.score).toBe(800);
+
+    // Case 2: 2 shots fired, 1 unique hit (50% accuracy = 250), 1 hit taken (2 lives = 200, flawless = 0).
+    const damaged = createTestWorld([
+      { tick: 10_000, kind: "straight", x: 100 },
+    ]);
+    damaged.loop.emit({
+      type: "projectile:spawn",
+      owner: "player",
+      x: 100,
+      y: 100,
+      vx: 0,
+      vy: -9,
+    });
+    damaged.loop.emit({
+      type: "projectile:spawn",
+      owner: "player",
+      x: 200,
+      y: 100,
+      vx: 0,
+      vy: -9,
+    });
+    damaged.loop.emit({
+      type: "collision:playerShotHitEnemy",
+      projectileId: 1,
+      enemyId: 10,
+      damage: 1,
+    });
+    // Same projectile reported twice should not exceed 50% accuracy.
+    damaged.loop.emit({
+      type: "collision:playerShotHitEnemy",
+      projectileId: 1,
+      enemyId: 10,
+      damage: 1,
+    });
+    damaged.loop.emit({ type: "player:hit", source: "enemy-projectile" });
+    damaged.loop.emit({
+      type: "wave:cleared",
+      waveNumber: 1,
+      isBossWave: false,
+    });
+
+    expect(damaged.render().score?.lastBonuses).toEqual({
+      waveNumber: 1,
+      accuracyRatio: 0.5,
+      accuracyBonus: 250,
+      survivalBonus: 200,
+      flawlessBonus: 0,
+      totalBonus: 450,
+    });
+  });
+
+  it("emits upgrade:granted strictly before checkpoint:save and persists earned upgrades together", () => {
+    const fake = createMemoryStorage();
+    const world = createTestWorld({
+      startWave: 5,
+      storage: fake.storage,
+    });
+    const order: string[] = [];
+    world.loop.observe((event) => {
+      if (
+        event.type === "upgrade:granted" ||
+        event.type === "checkpoint:save" ||
+        event.type === "checkpoint:saved"
+      ) {
+        order.push(event.type);
+      }
+    });
+
+    world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
+    expect(order).toEqual([
+      "upgrade:granted",
+      "checkpoint:save",
+      "checkpoint:saved",
+    ]);
+
+    const raw = fake.data.get(checkpointStorageKey);
+    expect(raw).toBeDefined();
+    const parsed = JSON.parse(raw ?? "{}");
+    expect(parsed).toEqual({
+      version: 1,
+      completedBossWave: 5,
+      nextWave: 6,
+      upgrades: ["plasma-core-1"],
+      campaignCompleted: false,
+    });
+  });
+
+  it("preserves prior valid checkpoint on failed write and reports recovery errors on malformed reads", () => {
+    const fake = createMemoryStorage();
+    const storage = new CheckpointStorage(fake.storage);
+    const validSave = {
+      version: 1,
+      completedBossWave: 5,
+      nextWave: 6,
+      upgrades: ["plasma-core-1"],
+      campaignCompleted: false,
+    };
+    fake.data.set(checkpointStorageKey, JSON.stringify(validSave));
+
+    const firstLoad = storage.load();
+    expect(firstLoad.error).toBeNull();
+    expect(firstLoad.checkpoint).toEqual(validSave);
+
+    // Failed write preserves the previously valid save in storage and memory.
+    const world = createTestWorld({
+      startWave: 10,
+      initialUpgrades: ["plasma-core-1"],
+      storage: fake.storage,
+    });
+    const errors: string[] = [];
+    world.loop.on("checkpoint:error", ({ message }) => errors.push(message));
+    fake.setFailSet(true);
+    world.loop.emit({ type: "wave:cleared", waveNumber: 10, isBossWave: true });
+
+    expect(errors).toHaveLength(1);
+    expect(JSON.parse(fake.data.get(checkpointStorageKey) ?? "{}")).toEqual(
+      validSave,
+    );
+    expect(world.render().checkpoint?.storageError).toContain("preserved");
+
+    // Malformed JSON and read errors never crash and offer no unearned checkpoint.
+    const badJsonStorage = new CheckpointStorage(
+      createMemoryStorage({ [checkpointStorageKey]: "{broken-json" }).storage,
+    );
+    const badJson = badJsonStorage.load();
+    expect(badJson.checkpoint).toBeNull();
+    expect(badJson.error).toMatch(/corrupted/i);
+
+    const invalidSchemaStorage = new CheckpointStorage(
+      createMemoryStorage({
+        [checkpointStorageKey]: JSON.stringify({
+          version: 1,
+          completedBossWave: 4, // Not a boss wave!
+          nextWave: 5,
+          upgrades: ["plasma-core-1"],
+          campaignCompleted: false,
+        }),
+      }).storage,
+    );
+    const invalidSchema = invalidSchemaStorage.load();
+    expect(invalidSchema.checkpoint).toBeNull();
+    expect(invalidSchema.error).toMatch(/invalid/i);
+
+    const unavailable = new CheckpointStorage(null).load();
+    expect(unavailable.checkpoint).toBeNull();
+    expect(unavailable.error).toMatch(/unavailable/i);
+  });
+
+  it("saves wave 10 checkpoint with both upgrades, restores wave 11 with 3 lives and 0 points, and denies unearned checkpoints before wave 5", () => {
+    const fake = createMemoryStorage();
+    // Run lost before wave 5 has no checkpoint.
+    const earlyWorld = createTestWorld({
+      startWave: 4,
+      storage: fake.storage,
+    });
+    earlyWorld.loop.emit({ type: "player:defeated" });
+    expect(
+      canContinueCheckpoint(earlyWorld.render().checkpoint?.record ?? null),
+    ).toBe(false);
+    expect(earlyWorld.snapshot.checkpoint?.canContinue).toBe(false);
+
+    // Wave 10 fixture with 1 life, nonzero score, and 1 upgrade.
+    const wave10 = createTestWorld({
+      startWave: 10,
+      initialLives: 1,
+      initialScore: 1250,
+      initialUpgrades: ["plasma-core-1"],
+      storage: fake.storage,
+    });
+    wave10.loop.emit({
+      type: "wave:cleared",
+      waveNumber: 10,
+      isBossWave: true,
+    });
+
+    const saved = new CheckpointStorage(fake.storage).load().checkpoint;
+    expect(saved).toEqual({
+      version: 1,
+      completedBossWave: 10,
+      nextWave: 11,
+      upgrades: ["plasma-core-1", "thruster-boost-1"],
+      campaignCompleted: false,
+    });
+
+    // Advance into wave 11 and lose the last life.
+    wave10.loop.emit({ type: "campaign:nextWave" });
+    wave10.stepTicks(1);
+    expect(wave10.snapshot.wave?.waveNumber).toBe(11);
+    wave10.loop.emit({ type: "player:hit", source: "enemy" });
+    expect(wave10.render().status).toBe("game-over");
+    expect(wave10.snapshot.checkpoint?.canContinue).toBe(true);
+
+    // Continuing from the checkpoint creates a fresh world at wave 11 with 3 lives, both upgrades, 0 score, and no temp pickups.
+    const reloaded = new CheckpointStorage(fake.storage).load().checkpoint;
+    const continued = createTestWorld({
+      startWave: reloaded?.nextWave ?? 1,
+      initialLives: playerConfig.initialLives,
+      initialScore: 0,
+      initialUpgrades: reloaded?.upgrades ?? [],
+      initialCheckpoint: reloaded,
+    });
+    expect(continued.snapshot.wave?.waveNumber).toBe(11);
+    expect(continued.snapshot.player?.lives).toBe(3);
+    expect(continued.snapshot.player?.upgrades).toEqual([
+      "plasma-core-1",
+      "thruster-boost-1",
+    ]);
+    expect(continued.snapshot.player?.tempShieldTicks).toBe(0);
+    expect(continued.snapshot.player?.tempOverchargeTicks).toBe(0);
+    expect(continued.snapshot.score?.score).toBe(0);
+  });
+});
