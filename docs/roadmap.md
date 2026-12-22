@@ -1,10 +1,99 @@
-# Space Shooter roadmap
+# Space Shooter development plan
 
-Check off a milestone after acceptance. Record scope approvals separately and link each issue to an owning spec.
+**Next playable goal** — Complete one mixed wave using only the keyboard. Prove movement, shot timing and damage feel fair before building the campaign.
 
-- [ ] M0 Foundation. A clean checkout passes npm run check and renders calibration.
-- [ ] M1 Proposed firing demo. Fire at a stationary target. A hit clears it and a miss leaves it in place. Confirm movement and aiming first.
-- [ ] M2 Systems. Progression, edge cases and restart pass repeatable tests.
-- [ ] M3 Presentation. Original art and audio match approved references.
-- [ ] M4 Usability. Keyboard, touch, pause, focus and motion settings pass playtests.
-- [ ] M5 Release. Verify extracted ZIP, hosted paths, release notes and owner sign-off.
+## Scope and status
+
+The [product requirements](../specs/000-product-requirements.md) and approved sections of the linked specs record player decisions. The sequence, tasks, acceptance tests and tuning suggestions below are proposals. M0 passed local checks at `47d5421`. M1–M5 are planned. No milestone has been marked accepted.
+
+| Milestone | Requires                                     | Demonstration                                                  |
+| --------- | -------------------------------------------- | -------------------------------------------------------------- |
+| M0        | Node 24                                      | Calibration marker moves and wraps                             |
+| M1        | M0                                           | Win or lose the first mixed wave                               |
+| M2a       | M1                                           | Defeat the first boss and enter wave 6 with a reward           |
+| M2b       | M2a                                          | Lose, continue and verify upgrades and scoring                 |
+| M2c       | M2b                                          | Finish all 30 waves and reach victory                          |
+| M3        | M1 for prototypes, M2c for final integration | Play a readable, scored boss fight with original art and music |
+| M4        | M2c and M3                                   | Navigate, pause and recover using the keyboard                 |
+| M5        | M4                                           | Run the packaged build from a clean extraction                 |
+
+Each numbered item below is one proposed issue. Track implementation, test evidence and owner acceptance separately. Use the [test plan](../specs/008-testing.md) for every slice.
+
+## M0 · Foundation
+
+1. **Calibration** — Run the [event loop](../specs/007-architecture.md) at different frame rates. Unit tests verify equal tick counts and wrapping from the final pixel to zero. Chromium verifies visible movement. Keep the timing tests when replacing calibration in M1.
+
+## M1 · First playable wave
+
+Follow [controls](../specs/004-input-controls.md) and [gameplay](../specs/001-gameplay.md). Use simple original shapes until handling is stable.
+
+1. **Steer and fire** — Move across the full field with either key layout. A Space press fires once straight up even while strafing. Test all four edges, held Space, release and re-press in Chromium. Check constant projectile x in simulation.
+2. **Face three enemies** — Spawn straight, zigzag and shooting enemies in one repeatable wave. Verify their paths, aimed fire and removal when offscreen. A missed shot must leave enemies intact.
+3. **Resolve damage** — Display three lives. Test overlapping collisions, the last protected tick and the first vulnerable tick. The third unprotected hit stops combat. One destroyed target must emit one kill even when two shots connect.
+4. **Finish and retry** — Show wave clear or game over, then allow a fresh retry. Run both paths twice in Chromium. Check that old projectiles, held inputs and event subscriptions do not carry over.
+
+**Risk** — Manual fire can make dense groups impossible to clear. Playtest at a comfortable tapping pace before increasing enemy counts.
+
+## M2a · First five waves
+
+Use [progression and rewards](../specs/001-gameplay.md#approved-progression).
+
+1. **Schedule waves** — Extend the first encounter through wave 5. Test that a gap between spawns cannot finish a wave and a cleared wave advances only once.
+2. **Collect a pickup** — Show an active temporary effect and its expiry. Test collection, missed pickups and expiry across a wave boundary.
+3. **Defeat the first boss** — Give the player a visible attack warning and boss health feedback. Defeat it once, grant one permanent upgrade and demonstrate the effect in wave 6. Test duplicate lethal hits and pickup expiry while upgraded.
+
+**Risk** — Upgrades can change the one-press rule. Keep one shot per press and test upgraded fire with Space held.
+
+## M2b · Score and recover
+
+Use [scoring](../specs/006-scoring.md), [checkpoints](../specs/001-gameplay.md#approved-boss-checkpoints) and [navigation](../specs/005-ui-navigation.md).
+
+1. **Score combat** — Display points and combo. Test two consecutive kills, a broken combo and duplicate kill events. Reconcile the displayed total against a fixed sequence.
+2. **Settle bonuses** — Show accuracy, survival and flawless bonuses at wave end. Test zero shots, a damaged wave and repeated result events. Award each bonus once.
+3. **Save after rewards** — Persist the completed boss wave and earned upgrades together. Simulate failed writes and malformed reads. Show a recovery message and preserve the last usable save where possible.
+4. **Continue after loss** — Use a wave 10 fixture with one life and nonzero points. After game over, continue into wave 11 with both upgrades, three lives and zero points. Verify after reload in Chromium. Check that a run lost before wave 5 offers no unearned checkpoint.
+
+**Risk** — A save written before the reward can lose an upgrade. Test event order and reload immediately after boss defeat.
+
+## M2c · Campaign and victory
+
+1. **Build the remaining sectors** — Repeat one content task for each five-wave block ending at 10, 15, 20, 25 and 30. For each block, document the new challenge, test the boss trigger and play through from the previous [checkpoint](../specs/001-gameplay.md#approved-boss-checkpoints).
+2. **Close the campaign** — Validate exactly six boss battles across 30 waves. Wave 30 grants the final reward, saves completion and shows victory. Test reload and simultaneous lethal damage. No path starts wave 31.
+3. **Tune difficulty** — Record deaths, clear times and missed shots by wave in playtests. Compare uninterrupted play with checkpoint restarts. Adjust spikes and replay affected sectors.
+
+**Risk** — Winning with temporary pickups can hide an impossible restart. Test each sector with only the saved permanent upgrades.
+
+## M3 · Cinematic presentation
+
+1. **Art pass** — Apply the [visual direction](../specs/002-visual-design.md) to ships, bosses, planets, nebulae and explosions. Capture a crowded wave and boss fight. Verify enemy shots, player position and life count remain legible against the brightest background.
+2. **Sound pass** — Integrate the [hybrid soundtrack](../specs/003-audio.md) and combat cues. Test first input, pause, mute, retry and return from a hidden tab. Listen for doubled tracks or missing hit cues.
+
+**Risk** — Effects can conceal hazards or slow play. Compare frame times and seeded outcomes with effects enabled and reduced.
+
+## M4 · Usability and playtest
+
+1. **Keyboard navigation** — Exercise every route in [navigation](../specs/005-ui-navigation.md) without a mouse. Test visible focus, held keys on blur and resume without stray shots.
+2. **Settings and layout** — Test mute, reduced motion, resizing and readable status text in a narrow and a wide browser window. Confirm critical damage feedback remains visible without flashes.
+3. **Campaign rehearsal** — Complete a fresh run and a resumed run. Log blocking defects by wave, input sequence and build. Retest fixes before packaging.
+
+**Risk** — Focus changes may consume lives. Confirm simulation time and pickup timers stop while paused.
+
+## M5 · Release candidate
+
+1. **Package** — Follow [distribution checks](../specs/009-ci-cd.md). Run the full suite on a clean checkout, extract the ZIP and test both root and nested paths. Verify assets load, play wave 1 and reload a checkpoint.
+2. **Review** — Record version, controls, save compatibility, known issues, asset provenance and test evidence. Obtain owner sign-off before tagging or publishing.
+
+**Risk** — A development server can hide broken production asset paths. Test the actual extracted files over local HTTP.
+
+## Decisions before implementation
+
+These are starting proposals for review. They do not change approved mechanics.
+
+| Needed by | Proposed starting point                                                                                                                                                    | What to verify                                                          |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| M1        | Six enemies, two of each type, entering one second apart. One hit destroys a regular enemy. Contact or enemy fire costs one life, followed by 1.5 seconds of protection.   | Adjust speed and spacing so all three types are readable.               |
+| M1        | Clamp movement at edges. Escaped enemies leave without points. Clear when all scheduled enemies are resolved. A fatal player hit takes priority over simultaneous victory. | Check whether avoiding every enemy makes clearing too easy.             |
+| M2a       | Try a temporary shield and a permanent shot damage increase. Refresh repeated shields.                                                                                     | Choose durations, reward selection and boss patterns before scaling up. |
+| M2b       | Start at 100 points per kill. Increase the multiplier by one for each kill within two seconds, capped at five. Reset on damage or continue.                                | Define bonus formulas and whether high scores persist.                  |
+| M2b       | Use a versioned local browser save. Clear temporary effects on continue. Start a new campaign without upgrades.                                                            | Decide when a new run may replace an existing save.                     |
+| M3–M4     | Try a single combat theme with an added boss arrangement, keyboard pause and reduced motion.                                                                               | Choose audio settings, visual budgets and supported browser sizes.      |
