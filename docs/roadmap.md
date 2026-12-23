@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-The [product requirements](../specs/000-product-requirements.md) and approved sections of the linked specs record player decisions. The sequence, tasks, acceptance tests and tuning suggestions below are proposals. M0 passed local checks at `47d5421`. M1–M5 are planned. No milestone has been marked accepted.
+The [product requirements](../specs/000-product-requirements.md) and approved sections of the linked specs record player decisions. The sequence, tasks, acceptance tests and tuning suggestions below are proposals. M0 passed local checks at `47d5421`, and PRs #1–#5 (M1–M4) are merged on `main` (`a5bf892`). M5 release candidate packaging and verification notes are in [release-candidate.md](release-candidate.md). No milestone has been marked accepted.
 
 | Milestone | Requires                                     | Demonstration                                                  |
 | --------- | -------------------------------------------- | -------------------------------------------------------------- |
