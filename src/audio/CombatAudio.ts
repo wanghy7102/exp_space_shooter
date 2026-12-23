@@ -31,6 +31,7 @@ export class CombatAudio {
   private activated = sessionActivated;
   private readonly soundtrack = new Soundtrack();
   private playing = false;
+  private paused = false;
   private muted = false;
 
   /** Bind user activation, mute, visibility and combat events for one scene. */
@@ -78,8 +79,10 @@ export class CombatAudio {
     return combineUnsubscribes([
       loop.on("render:run", ({ status }) => {
         const playing = status === "playing";
-        if (playing === this.playing) return;
+        const paused = status === "paused";
+        if (playing === this.playing && paused === this.paused) return;
         this.playing = playing;
+        this.paused = paused;
         this.syncPlayback();
       }),
       loop.on("projectile:spawn", ({ owner }) => {
@@ -103,21 +106,24 @@ export class CombatAudio {
   /** Unlock the context on input and mute immediately during visibility changes. */
   private syncPlayback(): void {
     const audible = this.activated && !this.muted && !document.hidden;
-    if (audible) {
-      try {
-        if (!this.context) {
-          this.context = new AudioContext();
-          this.output = this.context.createGain();
-          this.output.connect(this.context.destination);
-        }
-        if (this.context.state === "suspended")
-          void this.context.resume().catch(() => undefined);
-      } catch {
-        // Browsers without Web Audio can still run the campaign.
-      }
-    }
-    if (this.output) this.output.gain.value = audible ? 1 : 0;
+    if (audible) this.unlockContext();
+    if (this.output) this.output.gain.value = audible && !this.paused ? 1 : 0;
     this.soundtrack.setPlaying(audible && this.playing);
+  }
+
+  /** Initialize Web Audio if supported and resume after trusted input. */
+  private unlockContext(): void {
+    try {
+      if (!this.context) {
+        this.context = new AudioContext();
+        this.output = this.context.createGain();
+        this.output.connect(this.context.destination);
+      }
+      if (this.context.state === "suspended")
+        void this.context.resume().catch(() => undefined);
+    } catch {
+      // Browsers without Web Audio can still run the campaign.
+    }
   }
 
   /** Reflect the effective mute preference on the native button. */

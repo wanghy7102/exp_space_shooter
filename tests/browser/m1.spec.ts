@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { startCampaign } from "./navigation";
 
 /** Read the pixel centroid of the cyan player ship (hull color 0x72ebd9) from the canvas. */
 async function readPlayerBounds(page: Page) {
@@ -105,6 +106,7 @@ test("steers with WASD and arrows and clamps at all four edges", async ({
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("./");
+  await startCampaign(page);
   const canvas = page.locator("canvas");
   const status = page.getByTestId("run-status");
   await expect(canvas).toBeVisible();
@@ -156,6 +158,7 @@ test("fires once per Space press and clears held keys on blur", async ({
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("./");
+  await startCampaign(page);
   const canvas = page.locator("canvas");
   const status = page.getByTestId("run-status");
   await expect(canvas).toBeVisible();
@@ -189,6 +192,8 @@ test("fires once per Space press and clears held keys on blur", async ({
   await page.waitForTimeout(250);
   const settled = await readPlayerBounds(page);
   await page.keyboard.up("ArrowLeft");
+  await expect(status).toHaveText("paused");
+  await page.keyboard.press("Escape");
   expect(Math.abs(settled!.centerX - afterBlur!.centerX)).toBeLessThanOrEqual(
     6,
   );
@@ -226,6 +231,7 @@ test("clears wave 1 and retries cleanly twice", async ({ page }) => {
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("./");
+  await startCampaign(page);
   const status = page.getByTestId("run-status");
   const lives = page.getByTestId("lives");
   const remaining = page.getByTestId("enemies-remaining");
@@ -277,6 +283,7 @@ test("reaches game over on three hits and retries cleanly twice", async ({
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("./");
+  await startCampaign(page);
   const status = page.getByTestId("run-status");
   const lives = page.getByTestId("lives");
   const remaining = page.getByTestId("enemies-remaining");

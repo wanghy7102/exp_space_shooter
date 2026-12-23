@@ -31,6 +31,10 @@ export class RunState {
   /** Subscribe to defeat, wave clear, outcome finalization, advance, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      loop.on("run:pause", () => this.setPaused(loop, true)),
+      loop.on("run:togglePause", () =>
+        this.setPaused(loop, this.status === "playing"),
+      ),
       loop.on("player:defeated", () => {
         this.pendingOutcome = undefined;
         this.finish(loop, "game-over");
@@ -51,6 +55,13 @@ export class RunState {
         loop.emit({ type: "render:run", status: this.status }),
       ),
     ]);
+  }
+
+  /** Apply pause commands only to a live run and publish the resulting state. */
+  private setPaused(loop: EventLoop<Events>, paused: boolean): void {
+    if (this.status !== (paused ? "playing" : "paused")) return;
+    this.status = paused ? "paused" : "playing";
+    loop.emit({ type: "run:pauseChanged", paused });
   }
 
   /** Lock in the first outcome for the active wave and broadcast `run:ended`. */

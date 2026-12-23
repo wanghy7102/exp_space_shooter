@@ -16,6 +16,7 @@ import { ScoringSystem } from "../game/ScoringSystem";
 import { scheduleTicks } from "../game/TickScheduler";
 import { UpgradeSystem } from "../game/UpgradeSystem";
 import { WaveDirector } from "../game/WaveDirector";
+import { connectNavigation } from "../input/NavigationAdapter";
 import { KeyboardAdapter } from "../input/KeyboardAdapter";
 import { GameRenderer } from "../rendering/GameRenderer";
 import { connectBattleProbe } from "../rendering/BattleProbe";
@@ -70,6 +71,38 @@ function connectCombatAudio(loop: EventLoop<Events>): () => void {
   return button ? new CombatAudio().connect(loop, button) : () => undefined;
 }
 
+/** Limit gameplay URL fixtures to the browser-test development server. */
+function fixtureSearch(): string {
+  return import.meta.env.DEV && import.meta.env.MODE === "browser-test"
+    ? window.location.search
+    : "";
+}
+
+/** Confirm before starting a campaign that can replace an unfinished checkpoint. */
+function confirmNewCampaign(storage: CheckpointStorage): boolean {
+  const checkpoint = storage.load().checkpoint;
+  return (
+    !checkpoint ||
+    checkpoint.campaignCompleted ||
+    window.confirm(
+      "Start a new campaign? Defeating its first boss will replace your saved checkpoint.",
+    )
+  );
+}
+
+/** Schedule at most one scene replacement and protect unfinished saves. */
+function createRestart(
+  scene: Phaser.Scenes.ScenePlugin,
+  storage: CheckpointStorage,
+) {
+  let restarting = false;
+  return (mode: NonNullable<SceneStartData["mode"]>): void => {
+    if (restarting || (mode === "new" && !confirmNewCampaign(storage))) return;
+    restarting = true;
+    scene.restart({ mode });
+  };
+}
+
 /**
  * Wire one fresh campaign simulation, storage adapter, renderer, keyboard
  * adapter, and HUD per scene start, disposing every subscription on shutdown.
@@ -95,16 +128,9 @@ export class BattleScene extends Phaser.Scene {
     const start = resolveStartConfig(
       data?.mode,
       loadResult.checkpoint,
-      import.meta.env.DEV && import.meta.env.MODE === "browser-test"
-        ? window.location.search
-        : "",
+      fixtureSearch(),
     );
-    let restarting = false;
-    const restartWith = (mode: "new" | "continue"): void => {
-      if (restarting) return;
-      restarting = true;
-      this.scene.restart({ mode });
-    };
+    const restartWith = createRestart(this.scene, storage);
 
     this.addBackdrop();
     const disconnect = combineUnsubscribes([
@@ -117,16 +143,21 @@ export class BattleScene extends Phaser.Scene {
         start.initialStatus !== "playing",
       ),
       connectCombatAudio(loop),
+      connectNavigation(loop),
       new GameRenderer().connect(loop, this),
       new HudAdapter().connect(loop, {
         onRetry: () => restartWith("new"),
         onNextWave: () => loop.emit({ type: "campaign:nextWave" }),
         onContinue: () => restartWith("continue"),
+        onTitle: () => restartWith("title"),
       }),
     ]);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);
     this.session.frame(0);
+    if (start.initialStatus === "playing") {
+      document.querySelector<HTMLElement>("#playfield")?.focus();
+    }
   }
 
   /** Scale the static art to the logical playfield. */

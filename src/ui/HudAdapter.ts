@@ -8,19 +8,26 @@ import type {
   CheckpointSnapshot,
   Events,
   PlayerSnapshot,
+  RunOutcome,
   RunStatus,
   ScoreSnapshot,
   UpgradeId,
   WaveBonusBreakdown,
   WaveSnapshot,
 } from "../events/types";
-import { presentCheckpointPrompt, presentOutcomeOverlay } from "./hudOverlays";
+import {
+  presentCheckpointPrompt,
+  presentOutcomeOverlay,
+  presentPause,
+  presentTitle,
+} from "./hudOverlays";
 import { describeActivePickups } from "./hudText";
 
 export interface HudCallbacks {
   readonly onRetry: () => void;
   readonly onNextWave: () => void;
   readonly onContinue: () => void;
+  readonly onTitle: () => void;
 }
 
 const hudSelectors = {
@@ -45,11 +52,12 @@ const hudSelectors = {
   nextWaveButton: "next-wave-button",
   continueButton: "continue-button",
   retryButton: "retry-button",
+  resumeButton: "resume-button",
+  titleButton: "title-button",
 } as const;
 
 type HudElements = {
-  readonly [K in keyof typeof hudSelectors]: K extends
-    "nextWaveButton" | "continueButton" | "retryButton"
+  readonly [K in keyof typeof hudSelectors]: K extends `${string}Button`
     ? HTMLButtonElement
     : HTMLElement;
 };
@@ -66,6 +74,15 @@ function queryHudElements(): HudElements | undefined {
     result[key] = el;
   }
   return result as HudElements;
+}
+
+/** Bind a native button action and return its cleanup. */
+function bindAction(
+  button: HTMLButtonElement,
+  action: () => void,
+): Unsubscribe {
+  button.addEventListener("click", action);
+  return () => button.removeEventListener("click", action);
 }
 
 /**
@@ -90,20 +107,15 @@ export class HudAdapter {
     if (!elements) return () => undefined;
 
     this.resetOverlay(elements);
-    const onRetryClick = (): void => callbacks.onRetry();
-    const onNextWaveClick = (): void => callbacks.onNextWave();
-    const onContinueClick = (): void => callbacks.onContinue();
-    elements.retryButton.addEventListener("click", onRetryClick);
-    elements.nextWaveButton.addEventListener("click", onNextWaveClick);
-    elements.continueButton.addEventListener("click", onContinueClick);
-
     return combineUnsubscribes([
       this.subscribeEvents(loop, elements),
-      () => elements.retryButton.removeEventListener("click", onRetryClick),
-      () =>
-        elements.nextWaveButton.removeEventListener("click", onNextWaveClick),
-      () =>
-        elements.continueButton.removeEventListener("click", onContinueClick),
+      bindAction(elements.retryButton, callbacks.onRetry),
+      bindAction(elements.nextWaveButton, callbacks.onNextWave),
+      bindAction(elements.continueButton, callbacks.onContinue),
+      bindAction(elements.titleButton, callbacks.onTitle),
+      bindAction(elements.resumeButton, () =>
+        loop.emit({ type: "run:togglePause" }),
+      ),
       () => this.resetOverlay(elements),
     ]);
   }
@@ -134,18 +146,27 @@ export class HudAdapter {
         this.resetOverlay(elements);
       }),
       loop.on("present", () => this.sync(elements)),
-      loop.on("run:ended", ({ outcome }) => {
-        this.setText("status", elements.runStatus, outcome);
-        presentOutcomeOverlay(
-          elements,
-          outcome,
-          this.wave?.waveNumber ?? 1,
-          this.lastWaveUpgrade,
-          this.lastBonuses ?? this.score?.lastBonuses,
-          this.checkpoint,
-        );
+      loop.on("run:pauseChanged", ({ paused }) => {
+        this.resetOverlay(elements);
+        if (paused) presentPause(elements);
       }),
+      loop.on("run:ended", ({ outcome }) =>
+        this.showOutcome(elements, outcome),
+      ),
     ]);
+  }
+
+  /** Present the outcome after scoring and checkpoint reactions have settled. */
+  private showOutcome(elements: HudElements, outcome: RunOutcome): void {
+    this.setText("status", elements.runStatus, outcome);
+    presentOutcomeOverlay(
+      elements,
+      outcome,
+      this.wave?.waveNumber ?? 1,
+      this.lastWaveUpgrade,
+      this.lastBonuses ?? this.score?.lastBonuses,
+      this.checkpoint,
+    );
   }
 
   /** Update text content only when changed to avoid per-frame DOM churn. */
@@ -163,6 +184,8 @@ export class HudAdapter {
     elements.continueButton.hidden = true;
     elements.bonusBreakdown.hidden = true;
     elements.retryButton.hidden = false;
+    elements.resumeButton.hidden = true;
+    elements.titleButton.hidden = true;
     this.setText("status", elements.runStatus, "playing");
   }
 
@@ -190,9 +213,13 @@ export class HudAdapter {
     this.syncStorageNotice(elements, this.checkpoint);
     this.setText("status", elements.runStatus, this.status);
 
-    if (this.status === "checkpoint-prompt" && !this.checkpointPromptShown) {
+    if (
+      !this.checkpointPromptShown &&
+      (this.status === "title" || this.status === "checkpoint-prompt")
+    ) {
       this.checkpointPromptShown = true;
-      presentCheckpointPrompt(elements, this.checkpoint);
+      if (this.status === "title") presentTitle(elements, this.checkpoint);
+      else presentCheckpointPrompt(elements, this.checkpoint);
     }
   }
 

@@ -54,6 +54,7 @@ interface KeyboardState {
   readonly heldCodes: Set<string>;
   fireHeld: boolean;
   runEnded: boolean;
+  paused: boolean;
   lastX: AxisInput;
   lastY: AxisInput;
 }
@@ -94,6 +95,15 @@ function syncAxes(loop: EventLoop<Events>, state: KeyboardState): void {
   loop.emit({ type: "input:move", x: next.x, y: next.y });
 }
 
+/** Ignore repeats and prevent held gameplay keys from activating focused buttons. */
+function suppressRepeatedKey(event: KeyboardEvent): boolean {
+  if (!event.repeat) return false;
+  if (preventedCodes.has(event.code) || event.code === "Enter") {
+    event.preventDefault();
+  }
+  return true;
+}
+
 /** Handle a non-repeating keydown during active play or end-of-wave/run state. */
 function processKeyDown(
   event: KeyboardEvent,
@@ -101,10 +111,11 @@ function processKeyDown(
   state: KeyboardState,
   onRetry: () => void,
 ): void {
+  if (suppressRepeatedKey(event)) return;
+  if (state.paused) return;
   // Space activates focused controls, including the in-game audio toggle.
   if (event.code === "Space" && isButtonTarget(event.target)) return;
   if (preventedCodes.has(event.code)) event.preventDefault();
-  if (event.repeat) return;
 
   if (state.runEnded) {
     handleEndedKeyDown(event, onRetry);
@@ -149,6 +160,24 @@ function attachWindowListeners(
   target.addEventListener("keyup", onKeyUp);
   target.addEventListener("blur", clearHeldInputs);
   return combineUnsubscribes([
+    bindInputState(loop, state, clearHeldInputs),
+    () => target.removeEventListener("keydown", onKeyDown),
+    () => target.removeEventListener("keyup", onKeyUp),
+    () => target.removeEventListener("blur", clearHeldInputs),
+  ]);
+}
+
+/** Reset stale commands on pause and wave transitions. */
+function bindInputState(
+  loop: EventLoop<Events>,
+  state: KeyboardState,
+  clearHeldInputs: () => void,
+): Unsubscribe {
+  return combineUnsubscribes([
+    loop.on("run:pauseChanged", ({ paused }) => {
+      state.paused = paused;
+      clearHeldInputs();
+    }),
     loop.on("run:ended", () => {
       state.runEnded = true;
       clearHeldInputs();
@@ -157,9 +186,6 @@ function attachWindowListeners(
       state.runEnded = false;
       clearHeldInputs();
     }),
-    () => target.removeEventListener("keydown", onKeyDown),
-    () => target.removeEventListener("keyup", onKeyUp),
-    () => target.removeEventListener("blur", clearHeldInputs),
   ]);
 }
 
@@ -179,6 +205,7 @@ export class KeyboardAdapter {
       heldCodes: new Set<string>(),
       fireHeld: false,
       runEnded: initiallyEnded,
+      paused: false,
       lastX: 0,
       lastY: 0,
     };

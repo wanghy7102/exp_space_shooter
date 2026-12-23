@@ -19,6 +19,7 @@ import {
   drawPickupShape,
   drawProjectileShape,
 } from "./drawShapes";
+import { MotionPreference } from "./MotionPreference";
 import { ShipSprites } from "./ShipSprites";
 
 const explosionTicks = 24;
@@ -40,9 +41,8 @@ interface Explosion {
 /** Paint the combat snapshots and tick-driven effects over the space backdrop. */
 export class GameRenderer {
   private readonly explosions: Explosion[] = [];
-  private readonly reducedMotion = matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  );
+  private readonly motion = new MotionPreference();
+  private paused = false;
   private player: PlayerSnapshot | undefined;
   private enemies: readonly EnemySnapshot[] = [];
   private boss: BossSnapshot | undefined;
@@ -55,11 +55,26 @@ export class GameRenderer {
     const ships = new ShipSprites(scene);
     // Later enemy allocations stay beneath the combat indicators.
     const graphics = scene.add.graphics().setDepth(1);
+    const button = document.querySelector<HTMLButtonElement>("#motion-toggle");
+    return combineUnsubscribes([
+      button ? this.motion.connect(button) : () => undefined,
+      this.subscribe(loop),
+      loop.on("present", () => this.drawFrame(effects, graphics, ships)),
+    ]);
+  }
+
+  /** Collect snapshots and age visual effects alongside simulation ticks. */
+  private subscribe(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("enemy:killed", ({ x, y, isBoss }) => {
         this.explosions.push({ x, y, radius: isBoss ? 54 : 21, age: 0 });
       }),
-      loop.on("advance", () => this.ageExplosions()),
+      loop.on("run:pauseChanged", ({ paused }) => {
+        this.paused = paused;
+      }),
+      loop.on("advance", () => {
+        if (!this.paused) this.ageExplosions();
+      }),
       loop.on("wave:start", () => {
         this.explosions.length = 0;
       }),
@@ -78,7 +93,6 @@ export class GameRenderer {
       loop.on("render:projectiles", ({ projectiles }) => {
         this.projectiles = projectiles;
       }),
-      loop.on("present", () => this.drawFrame(effects, graphics, ships)),
     ]);
   }
 
@@ -94,8 +108,7 @@ export class GameRenderer {
     ships.showBoss(this.boss);
     ships.showEnemies(this.enemies);
     ships.showPlayer(this.player, this.playerOpacity());
-    if (this.boss)
-      drawBossWarning(graphics, this.boss, this.reducedMotion.matches);
+    if (this.boss) drawBossWarning(graphics, this.boss, this.motion.reduced);
     for (const enemy of this.enemies) {
       if (enemy.maxHp > 1) drawArmorPips(graphics, enemy);
     }
@@ -120,14 +133,14 @@ export class GameRenderer {
       const { x, y, radius, age } = explosion;
       const fraction = age / explosionTicks;
       const opacity = (1 - fraction) * 0.68;
-      const size = this.reducedMotion.matches
+      const size = this.motion.reduced
         ? radius * 0.32
         : radius * (0.28 + fraction);
       graphics.fillStyle(0xea5430, opacity * 0.45);
       graphics.fillCircle(x, y, size);
       graphics.fillStyle(0xffdcaa, opacity);
       graphics.fillCircle(x, y, size * 0.43);
-      if (this.reducedMotion.matches) continue;
+      if (this.motion.reduced) continue;
       for (let index = 0; index < 7; index++) {
         const angle = index * ((Math.PI * 2) / 7);
         graphics.fillCircle(
@@ -142,7 +155,7 @@ export class GameRenderer {
   /** Lower hull opacity during alternate shield frames unless motion is reduced. */
   private playerOpacity(): number {
     const ticks = this.player?.invulnerabilityTicks ?? 0;
-    return !this.reducedMotion.matches &&
+    return !this.motion.reduced &&
       ticks % shieldBlinkPeriodTicks >= shieldBlinkHalfPeriod
       ? 0.72
       : 1;

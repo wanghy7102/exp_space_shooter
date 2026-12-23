@@ -173,7 +173,7 @@
         outline: 2px solid #ffe066;
         outline-offset: 2px;
       }
-      #sound-toggle {
+      .controls button {
         padding: 0.35rem 0.65rem;
         border: 1px solid #4b6681;
         border-radius: 0.25rem;
@@ -182,9 +182,18 @@
         font: inherit;
         cursor: pointer;
       }
-      #sound-toggle:focus-visible {
+      .controls button:focus-visible,
+      #playfield:focus-visible {
         outline: 2px solid #72ebd9;
         outline-offset: 3px;
+      }
+      .controls button[aria-pressed="true"] {
+        border-color: #72ebd9;
+        color: #72ebd9;
+      }
+      .controls button:disabled {
+        opacity: 0.5;
+        cursor: default;
       }
       .controls {
         margin: 0;
@@ -273,22 +282,34 @@
       <p class="controls">
         <span>WASD / Arrows · Move</span>
         <span>Space · Fire</span>
-        <span>Enter / R · Retry</span>
+        <span>Esc · Pause / Resume</span>
+        <button type="button" id="pause-toggle" disabled>Pause</button>
         <button type="button" id="sound-toggle">Mute audio</button>
+        <button type="button" id="motion-toggle" aria-pressed="false">
+          Reduce motion
+        </button>
       </p>
     </div>
     <main class="stage" aria-label="Space Shooter playfield">
-      <div id="playfield"></div>
+      <div id="playfield" tabindex="-1" aria-label="Playfield controls"></div>
       <section
         class="overlay"
         data-testid="run-overlay"
+        role="region"
+        aria-labelledby="overlay-heading"
         aria-live="polite"
         hidden
       >
-        <h2 data-testid="run-outcome">Wave Clear</h2>
+        <h2 data-testid="run-outcome" id="overlay-heading">Wave Clear</h2>
         <p data-testid="run-detail"></p>
         <p class="bonus-breakdown" data-testid="bonus-breakdown" hidden></p>
         <div class="overlay-actions">
+          <button type="button" data-testid="resume-button" hidden>
+            Resume
+          </button>
+          <button type="button" data-testid="title-button" hidden>
+            Return to Title
+          </button>
           <button type="button" data-testid="next-wave-button" hidden>
             Next Wave
           </button>
