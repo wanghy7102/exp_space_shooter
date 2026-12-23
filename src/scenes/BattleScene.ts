@@ -76,7 +76,9 @@ export class BattleScene extends Phaser.Scene {
     const start = resolveStartConfig(
       data?.mode,
       loadResult.checkpoint,
-      window.location.search,
+      import.meta.env.DEV && import.meta.env.MODE === "browser-test"
+        ? window.location.search
+        : "",
     );
     let restarting = false;
     const restartWith = (mode: "new" | "continue"): void => {
