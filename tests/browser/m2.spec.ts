@@ -207,12 +207,16 @@ async function fightBossWithKeyboard(
       } else if (radar.playerX !== null && radar.targetX !== null) {
         // After the boss falls, move to the opposite wall from the last escort.
         desired = radar.targetX < 240 ? "ArrowRight" : "ArrowLeft";
-      } else {
-        shouldFire = step % 2 === 0;
       }
 
       await setMove(desired);
-      if (shouldFire && (await status.textContent()) === "playing") {
+      // The boss can fall while an escort is still active. Stop firing then so
+      // the next Space tap cannot activate the newly focused Next Wave button.
+      if (
+        shouldFire &&
+        (await page.getByTestId("boss-hud").isVisible()) &&
+        (await status.textContent()) === "playing"
+      ) {
         await page.keyboard.press("Space");
       }
       await page.waitForTimeout(45);

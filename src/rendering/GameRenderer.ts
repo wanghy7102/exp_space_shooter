@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import { playerConfig, viewport } from "../config";
+import { playerConfig } from "../config";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -20,14 +20,7 @@ import {
   drawProjectileShape,
 } from "./drawShapes";
 
-interface StarSpec {
-  readonly x: number;
-  readonly y: number;
-  readonly radius: number;
-  readonly alpha: number;
-}
-
-const backdropColor = 0x0b1324;
+const explosionTicks = 24;
 const playerHullColor = 0x72ebd9;
 const playerCoreColor = 0xe8fffb;
 const shieldBlinkPeriodTicks = 6;
@@ -37,39 +30,19 @@ const tempShieldColor = 0x4da6ff;
 const tempShieldRingRadius = playerConfig.halfWidth + 11;
 const overchargeColor = 0xffc940;
 
-/** Deterministic static starfield coordinates for crisp, flicker-free depth. */
-const stars: readonly StarSpec[] = [
-  { x: 42, y: 58, radius: 1.5, alpha: 0.55 },
-  { x: 118, y: 122, radius: 1, alpha: 0.4 },
-  { x: 204, y: 44, radius: 1.5, alpha: 0.65 },
-  { x: 296, y: 96, radius: 1, alpha: 0.45 },
-  { x: 382, y: 68, radius: 2, alpha: 0.5 },
-  { x: 446, y: 148, radius: 1, alpha: 0.4 },
-  { x: 76, y: 214, radius: 1, alpha: 0.35 },
-  { x: 162, y: 258, radius: 1.5, alpha: 0.55 },
-  { x: 258, y: 192, radius: 1, alpha: 0.4 },
-  { x: 344, y: 242, radius: 1.5, alpha: 0.6 },
-  { x: 424, y: 292, radius: 1, alpha: 0.35 },
-  { x: 34, y: 344, radius: 1.5, alpha: 0.5 },
-  { x: 132, y: 394, radius: 1, alpha: 0.45 },
-  { x: 222, y: 356, radius: 1.5, alpha: 0.55 },
-  { x: 318, y: 418, radius: 1, alpha: 0.4 },
-  { x: 408, y: 378, radius: 2, alpha: 0.5 },
-  { x: 88, y: 486, radius: 1, alpha: 0.45 },
-  { x: 184, y: 528, radius: 1.5, alpha: 0.5 },
-  { x: 282, y: 472, radius: 1, alpha: 0.35 },
-  { x: 372, y: 534, radius: 1.5, alpha: 0.6 },
-  { x: 452, y: 488, radius: 1, alpha: 0.4 },
-  { x: 54, y: 594, radius: 1.5, alpha: 0.55 },
-  { x: 248, y: 604, radius: 1, alpha: 0.45 },
-  { x: 414, y: 612, radius: 1, alpha: 0.4 },
-];
+interface Explosion {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  age: number;
+}
 
-/**
- * Draw original geometric placeholder art for the player ship, regular enemies,
- * bosses (with telegraph warning), pickups, projectiles, and active shields.
- */
+/** Paint the combat snapshots and tick-driven effects over the space backdrop. */
 export class GameRenderer {
+  private readonly explosions: Explosion[] = [];
+  private readonly reducedMotion = matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  );
   private player: PlayerSnapshot | undefined;
   private enemies: readonly EnemySnapshot[] = [];
   private boss: BossSnapshot | undefined;
@@ -82,6 +55,13 @@ export class GameRenderer {
     graphics: Phaser.GameObjects.Graphics,
   ): Unsubscribe {
     return combineUnsubscribes([
+      loop.on("enemy:killed", ({ x, y, isBoss }) => {
+        this.explosions.push({ x, y, radius: isBoss ? 54 : 21, age: 0 });
+      }),
+      loop.on("advance", () => this.ageExplosions()),
+      loop.on("wave:start", () => {
+        this.explosions.length = 0;
+      }),
       loop.on("render:player", ({ player }) => {
         this.player = player;
       }),
@@ -104,7 +84,7 @@ export class GameRenderer {
   /** Repaint the entire playfield for the current frame. */
   private drawFrame(graphics: Phaser.GameObjects.Graphics): void {
     graphics.clear();
-    this.drawBackdrop(graphics);
+    this.drawExplosions(graphics);
     if (this.boss) drawBossShape(graphics, this.boss);
     for (const enemy of this.enemies) drawEnemyShape(graphics, enemy);
     for (const pickup of this.pickups) drawPickupShape(graphics, pickup);
@@ -114,13 +94,35 @@ export class GameRenderer {
     }
   }
 
-  /** Paint the deep-space background and deterministic static stars. */
-  private drawBackdrop(graphics: Phaser.GameObjects.Graphics): void {
-    graphics.fillStyle(backdropColor, 1);
-    graphics.fillRect(0, 0, viewport.width, viewport.height);
-    for (const star of stars) {
-      graphics.fillStyle(playerCoreColor, star.alpha);
-      graphics.fillCircle(star.x, star.y, star.radius);
+  /** Age effects in simulation ticks and discard expired bursts. */
+  private ageExplosions(): void {
+    for (const explosion of this.explosions) explosion.age++;
+    while ((this.explosions[0]?.age ?? 0) >= explosionTicks)
+      this.explosions.shift();
+  }
+
+  /** Paint fading thermal cores and debris behind ships and shots. */
+  private drawExplosions(graphics: Phaser.GameObjects.Graphics): void {
+    for (const explosion of this.explosions) {
+      const { x, y, radius, age } = explosion;
+      const fraction = age / explosionTicks;
+      const opacity = (1 - fraction) * 0.68;
+      const size = this.reducedMotion.matches
+        ? radius * 0.32
+        : radius * (0.28 + fraction);
+      graphics.fillStyle(0xea5430, opacity * 0.45);
+      graphics.fillCircle(x, y, size);
+      graphics.fillStyle(0xffdcaa, opacity);
+      graphics.fillCircle(x, y, size * 0.43);
+      if (this.reducedMotion.matches) continue;
+      for (let index = 0; index < 7; index++) {
+        const angle = index * ((Math.PI * 2) / 7);
+        graphics.fillCircle(
+          x + Math.cos(angle) * size,
+          y + Math.sin(angle) * size,
+          1.5,
+        );
+      }
     }
   }
 
@@ -130,15 +132,27 @@ export class GameRenderer {
     player: PlayerSnapshot,
   ): void {
     const hw = playerConfig.halfWidth;
-    const hh = playerConfig.halfHeight;
     const protectedNow = player.invulnerabilityTicks > 0;
     const alpha =
       protectedNow &&
+      !this.reducedMotion.matches &&
       player.invulnerabilityTicks % shieldBlinkPeriodTicks >=
         shieldBlinkHalfPeriod
         ? 0.55
         : 1;
 
+    this.drawPlayerHull(graphics, player, alpha);
+    this.drawPlayerAuras(graphics, player, hw, protectedNow);
+  }
+
+  /** Paint the fighter silhouette and inset armor using the collision dimensions. */
+  private drawPlayerHull(
+    graphics: Phaser.GameObjects.Graphics,
+    player: PlayerSnapshot,
+    alpha: number,
+  ): void {
+    const hw = playerConfig.halfWidth;
+    const hh = playerConfig.halfHeight;
     graphics.fillStyle(playerHullColor, alpha);
     graphics.fillTriangle(
       player.x,
@@ -147,6 +161,16 @@ export class GameRenderer {
       player.y + hh,
       player.x + hw,
       player.y + hh,
+    );
+    // Graphite armor leaves the cyan wing edges visible against the backdrop.
+    graphics.fillStyle(0x253a50, alpha);
+    graphics.fillTriangle(
+      player.x,
+      player.y - hh * 0.85,
+      player.x - hw * 0.55,
+      player.y + hh * 0.85,
+      player.x + hw * 0.55,
+      player.y + hh * 0.85,
     );
     graphics.fillStyle(playerCoreColor, alpha);
     graphics.fillTriangle(
@@ -157,7 +181,6 @@ export class GameRenderer {
       player.x + hw * 0.35,
       player.y + hh * 0.55,
     );
-    this.drawPlayerAuras(graphics, player, hw, protectedNow);
   }
 
   /** Draw post-hit invulnerability, temporary shield, and overcharge rings. */
