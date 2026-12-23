@@ -22,5 +22,7 @@ button remembers its preference across retries and, when storage is available,
 across reloads. Hidden tabs silence the audio output. Scene shutdown closes its
 Web Audio context.
 
-The hybrid soundtrack still needs a usable asset export and playback
-verification.
+The original Sound-generated hybrid orchestral and electronic score loops during
+active combat. It pauses while muted, while the tab is hidden and between waves.
+Retry disposes the old loop and starts a single new loop. The bundled stereo
+WAV is a 24 kHz export of the recovered 32-second source take.

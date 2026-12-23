@@ -1,3 +1,4 @@
+import { Soundtrack } from "./Soundtrack";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -6,7 +7,8 @@ import {
 import type { Events } from "../events/types";
 
 const soundPreference = "space-shooter:muted";
-let sessionMuted = false;
+let sessionMuted: boolean | undefined;
+let sessionActivated = false;
 
 const cues = {
   fire: { from: 950, to: 260, seconds: 0.12, level: 0.065, wave: "triangle" },
@@ -26,17 +28,14 @@ const cues = {
 export class CombatAudio {
   private output?: GainNode;
   private context?: AudioContext;
-  private activated = false;
+  private activated = sessionActivated;
+  private readonly soundtrack = new Soundtrack();
   private playing = false;
-  private muted = sessionMuted;
+  private muted = false;
 
   /** Bind user activation, mute, visibility and combat events for one scene. */
   connect(loop: EventLoop<Events>, button: HTMLButtonElement): Unsubscribe {
-    try {
-      this.muted = localStorage.getItem(soundPreference) === "1";
-    } catch {
-      this.muted = sessionMuted;
-    }
+    this.muted = sessionMuted ?? readStoredMute();
     this.updateButton(button);
 
     const activate = (event: Event) => {
@@ -68,6 +67,7 @@ export class CombatAudio {
         window.removeEventListener("pointerdown", activate, true);
         document.removeEventListener("visibilitychange", sync);
         button.removeEventListener("click", toggle);
+        this.soundtrack.dispose();
         void this.context?.close().catch(() => undefined);
       },
     ]);
@@ -80,6 +80,7 @@ export class CombatAudio {
         const playing = status === "playing";
         if (playing === this.playing) return;
         this.playing = playing;
+        this.syncPlayback();
       }),
       loop.on("projectile:spawn", ({ owner }) => {
         if (owner === "player") this.playCue("fire");
@@ -95,6 +96,7 @@ export class CombatAudio {
   /** Unlock sound after trusted browser input, allowing later input to retry playback. */
   private activate(): void {
     this.activated = true;
+    sessionActivated = true;
     this.syncPlayback();
   }
 
@@ -115,6 +117,7 @@ export class CombatAudio {
       }
     }
     if (this.output) this.output.gain.value = audible ? 1 : 0;
+    this.soundtrack.setPlaying(audible && this.playing);
   }
 
   /** Reflect the effective mute preference on the native button. */
@@ -148,5 +151,14 @@ export class CombatAudio {
     };
     oscillator.start(start);
     oscillator.stop(end);
+  }
+}
+
+/** Restore the preference only when the current page has no newer choice. */
+function readStoredMute(): boolean {
+  try {
+    return localStorage.getItem(soundPreference) === "1";
+  } catch {
+    return false;
   }
 }

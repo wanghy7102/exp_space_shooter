@@ -23,15 +23,38 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   await expect(page.locator("canvas")).toBeVisible();
 
   const root = page.locator("html");
+  const soundtrack = page.getByTestId("soundtrack");
   await expect(root).not.toHaveAttribute("data-oscillators");
+  await expect(soundtrack).toHaveCount(0);
   await page.keyboard.press("Space");
   await expect(root).toHaveAttribute("data-oscillators", "1");
+  await expect
+    .poll(() =>
+      soundtrack.evaluate((track: HTMLAudioElement) => track.currentTime),
+    )
+    .toBeGreaterThan(0.1);
+  await expect(soundtrack).toHaveJSProperty("loop", true);
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(soundtrack).toHaveJSProperty("paused", true);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(soundtrack).toHaveJSProperty("paused", false);
 
   await page.getByRole("button", { name: "Mute audio", exact: true }).focus();
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("button", { name: "Unmute audio" }),
   ).toBeFocused();
+  await expect(soundtrack).toHaveJSProperty("paused", true);
   await page.getByRole("heading", { name: "Space Shooter" }).click();
   await page.keyboard.press("Space");
   await expect(root).toHaveAttribute("data-oscillators", "1");
@@ -40,6 +63,11 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   const unmute = page.getByRole("button", { name: "Unmute audio" });
   await expect(unmute).toBeVisible();
   await unmute.click();
+  await expect
+    .poll(() =>
+      soundtrack.evaluate((track: HTMLAudioElement) => track.currentTime),
+    )
+    .toBeGreaterThan(0.1);
   await page.keyboard.press("Space");
   await expect(root).toHaveAttribute("data-oscillators", "1");
   expect(errors).toEqual([]);
@@ -74,7 +102,17 @@ test("damage plays a distinct cue and retry closes the old audio context", async
   await expect(page.getByTestId("run-status")).toHaveText("game-over", {
     timeout: 15000,
   });
+  const soundtrack = page.getByTestId("soundtrack");
+  await expect(soundtrack).toHaveJSProperty("paused", true);
+  const previous = await soundtrack.elementHandle();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
   await expect(root).toHaveAttribute("data-audio-context", "closed");
+  expect(await previous?.evaluate((track) => track.isConnected)).toBe(false);
+  await expect(soundtrack).toHaveCount(1);
+  await expect
+    .poll(() =>
+      soundtrack.evaluate((track: HTMLAudioElement) => track.currentTime),
+    )
+    .toBeGreaterThan(0.1);
 });
