@@ -21,3 +21,11 @@ Phaser scales the sprites to the existing hitboxes and draws armor indicators,
 attack warnings and explosion effects separately.
 Reduced motion removes expanding debris and shield blinking while retaining
 the shield ring and a fading hit effect.
+
+Shield pickups use a blue armored housing and a shield glyph. Overcharge uses
+an amber power cell with a lightning glyph. Both retain the original pickup
+collision bounds.
+
+The HUD sits beside the playfield when space permits, freeing almost the full
+window height for gameplay. Narrow portrait layouts stack the HUD above the
+playfield. The canvas keeps its 3:4 aspect ratio and 480 × 640 simulation space.

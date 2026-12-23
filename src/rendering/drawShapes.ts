@@ -47,30 +47,87 @@ export function drawArmorPips(
   }
 }
 
-/** Draw high-contrast falling temporary power-up capsules (non-cyan palette). */
+type PickupPoint = readonly [number, number];
+
+const pickupArt = {
+  shield: {
+    accent: pickupShieldColor,
+    inset: 0x163e68,
+    outline: [
+      [0, -1],
+      [0.83, -0.55],
+      [0.68, 0.46],
+      [0, 0.97],
+      [-0.68, 0.46],
+      [-0.83, -0.55],
+    ],
+    glyph: [
+      [-0.32, -0.21],
+      [0, -0.34],
+      [0.32, -0.21],
+      [0.24, 0.13],
+      [0, 0.3],
+      [-0.24, 0.13],
+    ],
+  },
+  overcharge: {
+    accent: pickupOverchargeColor,
+    inset: 0x633b19,
+    outline: [
+      [-0.46, -0.97],
+      [0.46, -0.97],
+      [0.84, -0.58],
+      [0.84, 0.58],
+      [0.46, 0.97],
+      [-0.46, 0.97],
+      [-0.84, 0.58],
+      [-0.84, -0.58],
+    ],
+    glyph: [
+      [0.12, -0.65],
+      [-0.42, 0.05],
+      [-0.04, 0.05],
+      [-0.2, 0.63],
+      [0.45, -0.15],
+      [0.05, -0.15],
+    ],
+  },
+} as const;
+
+/** Draw an armored shield module or charged power cell with a readable glyph. */
 export function drawPickupShape(
   graphics: Phaser.GameObjects.Graphics,
-  pickup: PickupSnapshot,
+  { x, y, kind }: PickupSnapshot,
 ): void {
   const r = pickupConfig.halfWidth;
-  const color =
-    pickup.kind === "shield" ? pickupShieldColor : pickupOverchargeColor;
-  graphics.fillStyle(color, 0.95);
-  graphics.fillCircle(pickup.x, pickup.y, r);
-  graphics.fillStyle(pickupCoreColor, 0.95);
-  if (pickup.kind === "shield") {
-    graphics.lineStyle(2, pickupCoreColor, 0.95);
-    graphics.strokeCircle(pickup.x, pickup.y, r * 0.55);
-    return;
+  const art = pickupArt[kind];
+  graphics.fillStyle(art.accent, 0.2);
+  graphics.fillCircle(x, y, r * 1.12);
+  drawPickupPolygon(graphics, x, y, r, art.outline, 0x071522, art.accent);
+  drawPickupPolygon(graphics, x, y, r * 0.72, art.outline, art.inset);
+  drawPickupPolygon(graphics, x, y, r, art.glyph, pickupCoreColor);
+}
+
+/** Paint a closed, normalized pickup silhouette at its hitbox-relative scale. */
+function drawPickupPolygon(
+  graphics: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  radius: number,
+  outline: readonly PickupPoint[],
+  fill: number,
+  stroke?: number,
+): void {
+  const points = outline.map(([dx, dy]) => ({
+    x: x + dx * radius,
+    y: y + dy * radius,
+  }));
+  graphics.fillStyle(fill, 1);
+  graphics.fillPoints(points, true);
+  if (stroke !== undefined) {
+    graphics.lineStyle(1.3, stroke, 1);
+    graphics.strokePoints(points, true);
   }
-  graphics.fillTriangle(
-    pickup.x,
-    pickup.y - r * 0.6,
-    pickup.x - r * 0.5,
-    pickup.y + r * 0.45,
-    pickup.x + r * 0.5,
-    pickup.y + r * 0.45,
-  );
 }
 
 /** Draw high-contrast player bolts (preserving cyan hull color) and enemy orbs. */

@@ -4,6 +4,26 @@ test.use({ baseURL: "http://127.0.0.1:4174" });
 
 const storageKey = "space-shooter:checkpoint:v1";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    // A pilot's scheduled shot can land just after focus moves to Next Wave.
+    // Keep progression under the test's explicit click.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (
+          event.code === "Space" &&
+          event.target instanceof HTMLElement &&
+          event.target.dataset.testid === "next-wave-button"
+        ) {
+          event.preventDefault();
+        }
+      },
+      true,
+    );
+  });
+});
+
 /** Count distinct vertical cyan bands above the player ship (for shot verification). */
 async function countCyanBandsAbove(page: Page, maxY: number) {
   return page
