@@ -26,6 +26,8 @@ export class ScoringSystem {
   private readonly scoredEnemyIds = new Set<number>();
   private readonly settledWaves = new Set<number>();
   private waveDamageTaken = 0;
+  private waveEscaped = 0;
+  private activeBossId: number | undefined;
   private lastBonuses: WaveBonusBreakdown | undefined;
 
   /** Initialize score tracking with optional starting score and life count. */
@@ -38,11 +40,25 @@ export class ScoringSystem {
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("wave:start", () => this.resetWaveCounters()),
+      loop.on("boss:spawn", ({ bossId }) => {
+        this.activeBossId = bossId;
+      }),
+      loop.on("boss:defeated", () => {
+        this.activeBossId = undefined;
+      }),
+      loop.on("enemy:escaped", () => {
+        this.waveEscaped += 1;
+      }),
       loop.on("projectile:spawn", ({ owner }) => {
         if (owner === "player") this.waveShotsFired += 1;
       }),
-      loop.on("collision:playerShotHitEnemy", ({ projectileId }) => {
+      loop.on("collision:playerShotHitEnemy", ({ projectileId, enemyId }) => {
         this.waveHitProjectiles.add(projectileId);
+        // Keep active combos alive while landing hits on a boss.
+        if (enemyId === this.activeBossId && this.comboTimerTicks > 0) {
+          this.comboTimerTicks = scoringConfig.comboWindowTicks;
+          this.emitUpdated(loop);
+        }
       }),
       loop.on("enemy:killed", ({ enemyId, kind, isBoss }) =>
         this.scoreKill(loop, enemyId, kind, Boolean(isBoss)),
@@ -58,11 +74,13 @@ export class ScoringSystem {
     ]);
   }
 
-  /** Reset per-wave accuracy and damage tracking while keeping score and combo. */
+  /** Reset per-wave accuracy, escape, and damage tracking while keeping score and combo. */
   private resetWaveCounters(): void {
     this.waveShotsFired = 0;
     this.waveHitProjectiles.clear();
     this.waveDamageTaken = 0;
+    this.waveEscaped = 0;
+    this.activeBossId = undefined;
     this.lastBonuses = undefined;
   }
 
@@ -123,7 +141,9 @@ export class ScoringSystem {
         : 0;
     const survivalBonus = this.lives * scoringConfig.survivalBonusPerLife;
     const flawlessBonus =
-      this.waveDamageTaken === 0 ? scoringConfig.flawlessBonus : 0;
+      this.waveDamageTaken === 0 && this.waveEscaped === 0
+        ? scoringConfig.flawlessBonus
+        : 0;
     const totalBonus = accuracyBonus + survivalBonus + flawlessBonus;
 
     this.score += totalBonus;
@@ -134,6 +154,7 @@ export class ScoringSystem {
       survivalBonus,
       flawlessBonus,
       totalBonus,
+      escapedCount: this.waveEscaped,
     };
     loop.emit({ type: "score:bonusesSettled", breakdown: this.lastBonuses });
     this.emitUpdated(loop);

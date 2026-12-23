@@ -36,5 +36,7 @@ export function formatBonusBreakdown(
 ): string {
   if (!breakdown) return "";
   const pct = Math.round(breakdown.accuracyRatio * 100);
-  return `Bonuses — Accuracy (${pct}%): +${breakdown.accuracyBonus} · Survival: +${breakdown.survivalBonus} · Flawless: +${breakdown.flawlessBonus} (Total +${breakdown.totalBonus})`;
+  const escapeNote =
+    breakdown.escapedCount > 0 ? ` (${breakdown.escapedCount} escaped)` : "";
+  return `Bonuses — Accuracy (${pct}%): +${breakdown.accuracyBonus} · Survival: +${breakdown.survivalBonus} · Flawless: +${breakdown.flawlessBonus}${escapeNote} · Total +${breakdown.totalBonus}`;
 }

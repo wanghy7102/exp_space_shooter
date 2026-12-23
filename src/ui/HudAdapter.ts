@@ -1,3 +1,4 @@
+import { campaignConfig } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -15,11 +16,13 @@ import type {
   WaveBonusBreakdown,
   WaveSnapshot,
 } from "../events/types";
+import { queryHudElements, type HudElements } from "./hudElements";
 import {
   presentCheckpointPrompt,
   presentOutcomeOverlay,
   presentPause,
   presentTitle,
+  showWaveBanner,
 } from "./hudOverlays";
 import { describeActivePickups } from "./hudText";
 
@@ -28,52 +31,6 @@ export interface HudCallbacks {
   readonly onNextWave: () => void;
   readonly onContinue: () => void;
   readonly onTitle: () => void;
-}
-
-const hudSelectors = {
-  waveNumber: "wave-number",
-  lives: "lives",
-  score: "score",
-  combo: "combo",
-  remaining: "enemies-remaining",
-  shield: "shield-status",
-  pickupBadge: "pickup-status",
-  upgradesCount: "upgrades-count",
-  storageNotice: "storage-notice",
-  bossHud: "boss-hud",
-  bossName: "boss-name",
-  bossWarning: "boss-warning",
-  bossHpFill: "boss-hp-fill",
-  runStatus: "run-status",
-  overlay: "run-overlay",
-  outcome: "run-outcome",
-  detail: "run-detail",
-  bonusBreakdown: "bonus-breakdown",
-  nextWaveButton: "next-wave-button",
-  continueButton: "continue-button",
-  retryButton: "retry-button",
-  resumeButton: "resume-button",
-  titleButton: "title-button",
-} as const;
-
-type HudElements = {
-  readonly [K in keyof typeof hudSelectors]: K extends `${string}Button`
-    ? HTMLButtonElement
-    : HTMLElement;
-};
-
-/** Query and validate all DOM elements declared in `hudSelectors`. */
-function queryHudElements(): HudElements | undefined {
-  const result = {} as Record<keyof typeof hudSelectors, HTMLElement>;
-  for (const [key, testId] of Object.entries(hudSelectors) as [
-    keyof typeof hudSelectors,
-    string,
-  ][]) {
-    const el = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-    if (!el) return undefined;
-    result[key] = el;
-  }
-  return result as HudElements;
 }
 
 /** Bind a native button action and return its cleanup. */
@@ -96,6 +53,8 @@ export class HudAdapter {
   private score: ScoreSnapshot | undefined;
   private checkpoint: CheckpointSnapshot | undefined;
   private status: RunStatus = "playing";
+  private paused = false;
+  private bannerTicks = 0;
   private lastWaveUpgrade: UpgradeId | undefined;
   private lastBonuses: WaveBonusBreakdown | undefined;
   private readonly lastText = new Map<string, string>();
@@ -126,6 +85,37 @@ export class HudAdapter {
     elements: HudElements,
   ): Unsubscribe {
     return combineUnsubscribes([
+      this.subscribeSnapshots(loop),
+      loop.on("wave:start", ({ waveNumber, seamless }) => {
+        const previousBonuses = this.lastBonuses;
+        this.lastWaveUpgrade = undefined;
+        this.lastBonuses = undefined;
+        this.resetOverlay(elements);
+        if (seamless) {
+          this.bannerTicks = campaignConfig.waveBannerDurationTicks;
+          showWaveBanner(elements, waveNumber, previousBonuses);
+        }
+      }),
+      loop.on("advance", () => {
+        if (this.paused || this.bannerTicks <= 0) return;
+        this.bannerTicks -= 1;
+      }),
+      loop.on("present", () => this.sync(elements)),
+      loop.on("run:pauseChanged", ({ paused }) => {
+        this.paused = paused;
+        // Preserve bannerTicks across pause/resume; only hide while paused.
+        this.resetOverlay(elements, false);
+        if (paused) presentPause(elements);
+      }),
+      loop.on("run:ended", ({ outcome }) =>
+        this.showOutcome(elements, outcome),
+      ),
+    ]);
+  }
+
+  /** Capture immutable render snapshots and scoring/upgrade notifications. */
+  private subscribeSnapshots(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
       loop.on("render:player", ({ player }) => (this.player = player)),
       loop.on("render:wave", ({ wave }) => (this.wave = wave)),
       loop.on("render:boss", ({ boss }) => (this.boss = boss)),
@@ -140,24 +130,13 @@ export class HudAdapter {
       loop.on("score:bonusesSettled", ({ breakdown }) => {
         this.lastBonuses = breakdown;
       }),
-      loop.on("wave:start", () => {
-        this.lastWaveUpgrade = undefined;
-        this.lastBonuses = undefined;
-        this.resetOverlay(elements);
-      }),
-      loop.on("present", () => this.sync(elements)),
-      loop.on("run:pauseChanged", ({ paused }) => {
-        this.resetOverlay(elements);
-        if (paused) presentPause(elements);
-      }),
-      loop.on("run:ended", ({ outcome }) =>
-        this.showOutcome(elements, outcome),
-      ),
     ]);
   }
 
   /** Present the outcome after scoring and checkpoint reactions have settled. */
   private showOutcome(elements: HudElements, outcome: RunOutcome): void {
+    this.bannerTicks = 0;
+    elements.waveBanner.hidden = true;
     this.setText("status", elements.runStatus, outcome);
     presentOutcomeOverlay(
       elements,
@@ -177,15 +156,20 @@ export class HudAdapter {
   }
 
   /** Hide the overlay and restore active-play button visibility. */
-  private resetOverlay(elements: HudElements): void {
+  private resetOverlay(elements: HudElements, hideBanner = true): void {
     this.checkpointPromptShown = false;
     elements.overlay.hidden = true;
+    elements.upgradeEarned.hidden = true;
     elements.nextWaveButton.hidden = true;
     elements.continueButton.hidden = true;
     elements.bonusBreakdown.hidden = true;
     elements.retryButton.hidden = false;
     elements.resumeButton.hidden = true;
     elements.titleButton.hidden = true;
+    if (hideBanner) {
+      this.bannerTicks = 0;
+      elements.waveBanner.hidden = true;
+    }
     this.setText("status", elements.runStatus, "playing");
   }
 
@@ -206,11 +190,12 @@ export class HudAdapter {
       this.setText(
         "remaining",
         elements.remaining,
-        String(this.wave.remainingEnemies),
+        this.status === "title" ? "—" : String(this.wave.remainingEnemies),
       );
     }
     this.syncBoss(elements, this.boss);
     this.syncStorageNotice(elements, this.checkpoint);
+    elements.waveBanner.hidden = this.paused || this.bannerTicks <= 0;
     this.setText("status", elements.runStatus, this.status);
 
     if (

@@ -27,9 +27,16 @@ function createMemoryStorage() {
 }
 
 /** Deterministically clear the currently active wave using the player's actual shot damage. */
-function clearCurrentWave(world: ReturnType<typeof createTestWorld>) {
+function clearCurrentWave(
+  world: ReturnType<typeof createTestWorld>,
+  expectedWave: number,
+) {
   let guard = 0;
-  while (world.snapshot.status === "playing" && guard < 900) {
+  while (
+    world.snapshot.status === "playing" &&
+    world.snapshot.wave?.waveNumber === expectedWave &&
+    guard < 900
+  ) {
     guard += 1;
     world.stepTicks(1);
     const damage = world.snapshot.player?.shotDamage ?? 1;
@@ -98,13 +105,16 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
 
     for (let expectedWave = 1; expectedWave <= 30; expectedWave++) {
       expect(world.snapshot.wave?.waveNumber).toBe(expectedWave);
-      clearCurrentWave(world);
-      if (expectedWave < 30) {
+      clearCurrentWave(world, expectedWave);
+      if (expectedWave === 30) {
+        expect(world.snapshot.status).toBe("victory");
+      } else if (expectedWave % 5 === 0) {
         expect(world.snapshot.status).toBe("wave-clear");
         world.loop.emit({ type: "campaign:nextWave" });
         world.render();
       } else {
-        expect(world.snapshot.status).toBe("victory");
+        expect(world.snapshot.status).toBe("playing");
+        expect(world.snapshot.wave?.waveNumber).toBe(expectedWave + 1);
       }
     }
 
@@ -215,13 +225,28 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
         world.loop.emit({ type: "input:move", x: -1, y: 0 });
         world.stepTicks(1);
         world.loop.emit({ type: "input:move", x: 0, y: 0 });
-        const ticksToClear = clearCurrentWave(world);
+        const ticksToClear = clearCurrentWave(world, waveNumber);
         expect(ticksToClear).toBeLessThan(900);
-        const expectedStatus = waveNumber === 30 ? "victory" : "wave-clear";
-        expect(world.snapshot.status).toBe(expectedStatus);
-        expect(world.snapshot.player?.tempShieldTicks).toBe(0);
+        if (waveNumber === 30) {
+          expect(world.snapshot.status).toBe("victory");
+        } else if (waveNumber % 5 === 0) {
+          expect(world.snapshot.status).toBe("wave-clear");
+        } else {
+          expect(world.snapshot.status).toBe("playing");
+          expect(world.snapshot.wave?.waveNumber).toBe(waveNumber + 1);
+        }
+        // Entering boss waves 25 and 30 seamlessly with Aegis Capacitor grants the entry shield.
+        const enteredBossWithAegis =
+          (waveNumber === 24 || waveNumber === 29) && stats.hasBossEntryShield;
+        if (enteredBossWithAegis) {
+          expect(world.snapshot.player?.tempShieldTicks).toBe(
+            stats.shieldPickupDurationTicks,
+          );
+        } else if (waveNumber !== 25 && waveNumber !== 30) {
+          expect(world.snapshot.player?.tempShieldTicks).toBe(0);
+        }
         expect(world.snapshot.player?.tempOverchargeTicks).toBe(0);
-        if (waveNumber < endWave) {
+        if (waveNumber < endWave && waveNumber % 5 === 0) {
           world.loop.emit({ type: "campaign:nextWave" });
           world.render();
         }

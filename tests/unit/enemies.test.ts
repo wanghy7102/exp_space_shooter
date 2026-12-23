@@ -79,8 +79,9 @@ describe("Wave 1 enemy types and lifecycle", () => {
     world.stepTicks(250);
     expect(escaped).toHaveLength(1);
     expect(killed).toHaveLength(0);
-    expect(world.snapshot.enemies).toHaveLength(0);
-    expect(world.snapshot.status).toBe("wave-clear");
+    expect(world.snapshot.enemies.some((e) => e.id === escaped[0])).toBe(false);
+    expect(world.snapshot.status).toBe("playing");
+    expect(world.snapshot.wave?.waveNumber).toBe(2);
   });
 
   it("clamps zigzag movement within horizontal bounds and stops shooter fire past max Y", () => {

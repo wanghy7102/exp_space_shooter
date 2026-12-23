@@ -205,13 +205,13 @@ test("fires once per Space press and clears held keys on blur", async ({
 /** Shoot down the two fixed gunner lanes, then let surviving enemies leave. */
 async function dodgeAndClearWave(
   page: Page,
-  status: ReturnType<Page["getByTestId"]>,
+  waveNumber: ReturnType<Page["getByTestId"]>,
 ) {
   await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
   // The first gunner spawns at x=240. Start shooting before it enters.
   await page.waitForTimeout(1750);
   for (let tap = 0; tap < 7; tap++) {
-    if ((await status.textContent()) !== "playing") return;
+    if ((await waveNumber.textContent()) !== "1 / 30") return;
     await page.keyboard.press("Space");
     await page.waitForTimeout(220);
   }
@@ -219,13 +219,15 @@ async function dodgeAndClearWave(
   // Move into the second gunner's x=120 lane before its first aimed shot.
   await holdKey(page, "ArrowLeft", 500);
   for (let tap = 0; tap < 10; tap++) {
-    if ((await status.textContent()) !== "playing") return;
+    if ((await waveNumber.textContent()) !== "1 / 30") return;
     await page.keyboard.press("Space");
     await page.waitForTimeout(200);
   }
 }
 
-test("clears wave 1 and retries cleanly twice", async ({ page }) => {
+test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -233,27 +235,36 @@ test("clears wave 1 and retries cleanly twice", async ({ page }) => {
   await page.goto("./");
   await startCampaign(page);
   const status = page.getByTestId("run-status");
+  const waveNumber = page.getByTestId("wave-number");
   const lives = page.getByTestId("lives");
   const remaining = page.getByTestId("enemies-remaining");
   const overlay = page.getByTestId("run-overlay");
+  const waveBanner = page.getByTestId("wave-banner");
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     await expect(status).toHaveText("playing");
+    await expect(waveNumber).toHaveText("1 / 30");
     await expect(lives).toHaveText("3");
     await expect(remaining).toHaveText("6");
     await expect(overlay).toBeHidden();
 
-    // Sweep smoothly with manual Space taps until Wave 1 clears.
-    await dodgeAndClearWave(page, status);
+    // Sweep smoothly with manual Space taps until Wave 1 transitions seamlessly to Wave 2.
+    await dodgeAndClearWave(page, waveNumber);
 
-    await expect(status).toHaveText("wave-clear", { timeout: 5_000 });
-    await expect(overlay).toBeVisible();
-    await expect(page.getByTestId("run-outcome")).toHaveText("Wave Clear");
-
-    // Hold a movement key across retry to ensure held input and shots do not carry over.
-    await page.keyboard.down("ArrowLeft");
-    await page.keyboard.press("KeyR");
+    await expect(waveNumber).toHaveText("2 / 30", { timeout: 6_000 });
     await expect(status).toHaveText("playing");
+    await expect(overlay).toBeHidden();
+    await expect(waveBanner).toBeVisible();
+
+    // Pause, return to title, and start a fresh Wave 1 run while holding a movement key.
+    await page.keyboard.down("ArrowLeft");
+    await page.keyboard.press("Escape");
+    await expect(status).toHaveText("paused");
+    await page.getByTestId("title-button").click();
+    await expect(status).toHaveText("title");
+    await startCampaign(page);
+    await expect(status).toHaveText("playing");
+    await expect(waveNumber).toHaveText("1 / 30");
     await expect(lives).toHaveText("3");
     await expect(remaining).toHaveText("6");
     await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
@@ -266,7 +277,7 @@ test("clears wave 1 and retries cleanly twice", async ({ page }) => {
       Math.abs(settled!.centerX - afterRetry!.centerX),
     ).toBeLessThanOrEqual(6);
 
-    // One fresh Space press after retry must emit exactly one projectile.
+    // One fresh Space press after restart must emit exactly one projectile.
     await page.keyboard.down("Space");
     await page.waitForTimeout(160);
     expect(await countCyanBandsAbove(page, settled!.minY - 6)).toBe(1);

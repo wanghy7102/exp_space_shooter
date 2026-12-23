@@ -27,7 +27,7 @@ function hitBoss(world: ReturnType<typeof createTestWorld>, damage = 1) {
 }
 
 describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
-  it("does not clear a wave during a spawn gap and advances only once", () => {
+  it("does not clear a wave during a spawn gap and advances seamlessly only once", () => {
     const world = createTestWorld({ startWave: 2 });
     const cleared: number[] = [];
     const started: number[] = [];
@@ -51,7 +51,7 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(world.snapshot.status).toBe("playing");
     expect(cleared).toEqual([]);
 
-    // Finish remaining spawns in wave 2.
+    // Finish remaining spawns in wave 2 -> seamlessly advances straight to wave 3.
     for (let tick = 161; tick <= 420; tick++) {
       world.stepTicks(1);
       for (const enemy of world.snapshot.enemies) {
@@ -62,13 +62,12 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
           damage: enemy.hp,
         });
       }
-      if (world.snapshot.status === "wave-clear") break;
+      if (world.snapshot.wave?.waveNumber === 3) break;
     }
 
-    expect(world.snapshot.status).toBe("wave-clear");
+    expect(world.snapshot.status).toBe("playing");
     expect(cleared).toEqual([2]);
-
-    // Emitting campaign:nextWave twice must advance strictly once to wave 3.
+    // Extra campaign:nextWave calls during active play must be ignored.
     world.loop.emit({ type: "campaign:nextWave" });
     world.loop.emit({ type: "campaign:nextWave" });
     world.render();
@@ -155,7 +154,7 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     crossWaveWorld.stepTicks(1);
     expect(crossWaveWorld.snapshot.player?.shotDamage).toBe(2);
 
-    // Clear wave 1 while overcharge is active.
+    // Clear wave 1 while overcharge is active -> seamlessly enters wave 2 with overcharge intact.
     const enemy = crossWaveWorld.snapshot.enemies[0];
     expect(enemy).toBeDefined();
     if (!enemy) return;
@@ -166,11 +165,7 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
       damage: 2,
     });
     crossWaveWorld.stepTicks(1);
-    expect(crossWaveWorld.snapshot.status).toBe("wave-clear");
-
-    // Advance into wave 2; overcharge remains active until its timer reaches 0.
-    crossWaveWorld.loop.emit({ type: "campaign:nextWave" });
-    crossWaveWorld.stepTicks(1);
+    expect(crossWaveWorld.snapshot.status).toBe("playing");
     expect(crossWaveWorld.snapshot.wave?.waveNumber).toBe(2);
     expect(crossWaveWorld.snapshot.player?.tempOverchargeTicks).toBeGreaterThan(
       0,
@@ -347,5 +342,117 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(wave5.boss).not.toBeNull();
     expect(wave5.boss?.name).toBe("Iron Sentinel");
     expect(new EventLoop<Events>()).toBeDefined();
+  });
+
+  it("carries excess piercing damage through destroyed enemies with strictly one projectile", () => {
+    const world = createTestWorld({
+      startWave: 15,
+      initialUpgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
+      customWave: {
+        waveNumber: 15,
+        sector: 3,
+        enemies: [
+          { tick: 1, kind: "straight", x: playerConfig.startX, hp: 1 },
+          { tick: 1, kind: "straight", x: playerConfig.startX, hp: 2 },
+        ],
+        boss: null,
+      },
+    });
+    let spawnedPlayerShots = 0;
+    const killedIds: number[] = [];
+    world.loop.on("projectile:spawn", ({ owner }) => {
+      if (owner === "player") spawnedPlayerShots += 1;
+    });
+    world.loop.on("enemy:killed", ({ enemyId }) => killedIds.push(enemyId));
+
+    world.stepTicks(20);
+    const [front, back] = world.snapshot.enemies;
+    expect(front).toBeDefined();
+    expect(back).toBeDefined();
+    if (!front || !back) return;
+
+    // One 3-damage piercing shot destroys a 1-HP front target and carries 2 damage into the 2-HP target behind it.
+    world.loop.emit({
+      type: "projectile:spawn",
+      owner: "player",
+      x: front.x,
+      y: front.y,
+      vx: 0,
+      vy: 0,
+      damage: 3,
+      pierce: true,
+    });
+    world.stepTicks(1);
+
+    expect(spawnedPlayerShots).toBe(1);
+    expect(killedIds).toEqual([front.id, back.id]);
+    expect(world.snapshot.enemies).toHaveLength(0);
+    expect(world.snapshot.projectiles).toHaveLength(0);
+  });
+
+  it("grants a temporary shield on boss-wave entry when aegis-capacitor is owned", () => {
+    const world = createTestWorld({
+      startWave: 24,
+      initialUpgrades: [
+        "plasma-core-1",
+        "thruster-boost-1",
+        "plasma-core-2",
+        "aegis-capacitor",
+      ],
+    });
+    expect(world.render().player?.tempShieldTicks).toBe(0);
+    world.loop.emit({ type: "wave:start", waveNumber: 25, seamless: true });
+    expect(world.render().player?.tempShieldTicks).toBe(
+      pickupConfig.shieldDurationTicks + 120,
+    );
+  });
+
+  it("persists piercing shot remaining damage across separate ticks", () => {
+    const world = createTestWorld({
+      startWave: 15,
+      initialUpgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
+      customWave: {
+        waveNumber: 15,
+        sector: 3,
+        enemies: [
+          { tick: 1, kind: "straight", x: playerConfig.startX, hp: 1 },
+          { tick: 25, kind: "straight", x: playerConfig.startX, hp: 2 },
+        ],
+        boss: null,
+      },
+    });
+    const hitDamages: number[] = [];
+    world.loop.on("collision:playerShotHitEnemy", ({ damage }) =>
+      hitDamages.push(damage),
+    );
+
+    world.stepTicks(30);
+    const front = world.snapshot.enemies.find((e) => e.hp === 1);
+    const back = world.snapshot.enemies.find((e) => e.hp === 2);
+    expect(front).toBeDefined();
+    expect(back).toBeDefined();
+    if (!front || !back) return;
+
+    // Aim one moving 3-damage piercing shot upward so it hits front first and back on a later tick.
+    const speed = projectileConfig.player.speedPxPerTick;
+    world.loop.emit({
+      type: "projectile:spawn",
+      owner: "player",
+      x: front.x,
+      y: front.y + speed,
+      vx: 0,
+      vy: -speed,
+      damage: 3,
+      pierce: true,
+    });
+
+    world.stepTicks(1);
+    expect(hitDamages).toEqual([1]);
+    expect(world.snapshot.enemies).toHaveLength(1);
+    expect(world.snapshot.projectiles[0]?.damage).toBe(2);
+
+    world.stepTicks(15);
+    expect(hitDamages).toEqual([1, 2]);
+    expect(world.snapshot.enemies).toHaveLength(0);
   });
 });

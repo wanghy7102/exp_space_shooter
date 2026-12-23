@@ -4,14 +4,14 @@ Status: **Prepared for owner sign-off.** Do not tag or publish until the owner a
 
 ## Build Metadata
 
-| Field           | Value                                                               |
-| --------------- | ------------------------------------------------------------------- |
-| Title / slug    | Space Shooter (`space-shooter`)                                     |
-| Package version | `0.1.0` (`package.json`, unchanged pending owner version sign-off)  |
-| Base commit     | `a5bf892` (PR #5 `codex/m4-usability`, merged to `origin/main`)     |
-| Branch          | `codex/m5-release-candidate`                                        |
-| Proposed tag    | `v0.1.0` (or owner-approved bump, e.g. `v1.0.0`, matched to pkg)    |
-| Node / runtime  | Node `24.x` (`.nvmrc`; verified on Node `24.2.0`), Phaser `^3.90.0` |
+| Field           | Value                                                                   |
+| --------------- | ----------------------------------------------------------------------- |
+| Title / slug    | Space Shooter (`space-shooter`)                                         |
+| Package version | `0.1.0` (`package.json`, unchanged pending owner version sign-off)      |
+| Base commit     | `ae26f86` (PR #6 `codex/m5-release-candidate`, merged to `origin/main`) |
+| Branch          | `codex/gameplay-polish-and-flow`                                        |
+| Proposed tag    | `v0.1.0` (or owner-approved bump, e.g. `v1.0.0`, matched to pkg)        |
+| Node / runtime  | Node `24.x` (`.nvmrc`; verified on Node `24.2.0`), Phaser `^3.90.0`     |
 
 ## Controls & Accessibility
 
@@ -57,7 +57,7 @@ See [specs/009-ci-cd.md](../specs/009-ci-cd.md) and [.github/workflows/release.y
 - **Archive name:** `space-shooter-v0.1.0.zip` (gitignored locally; built alongside a `.sha256` file and uploaded as a **draft** GitHub Release by `.github/workflows/release.yml` on approved `v*.*.*` tag push).
 - **Contents:** 15 zip entries (root `index.html`, `assets/` directory, 10 ship PNGs, backdrop JPG, soundtrack WAV, bundled JS).
 - **Uncompressed size:** `5,271,406` bytes (`~3.9 MiB` compressed).
-- **SHA-256 (local build):** `c70aa635a675e8051fba28ae5d874d2d089f368dcf1900c3d9977b6a66e942b1` (note: ZIP timestamps affect the archive hash across rebuilds; `release.yml` records and verifies the final CI artifact checksum).
+- **SHA-256 (local build):** `c5577d1877bedf394b357bdf0ea5d769d817b6ac477d411b4695f404f89e5f69` (note: ZIP timestamps affect the archive hash across rebuilds; `release.yml` records and verifies the final CI artifact checksum).
 - **Relative asset paths:** Verified `vite.config.ts` uses `base: "./"`. Extracted `index.html` contains only relative quoted asset URLs.
 - **Extracted-build HTTP smoke tests (`tests/browser/distribution.spec.ts`):**
   - Mounted strictly under `/games/space-shooter/` (all requests outside the prefix return `404`): verified JS bundle, backdrop JPG, all 10 ship PNGs, and soundtrack WAV return HTTP `2xx` (`200` / `206` range), fixture query params (`?wave=30&lives=1&score=1250&upgrades=5&autostart=1`) are ignored, steering and Space firing produce observable canvas changes, `Escape` pauses/resumes cleanly, and a Wave 5 checkpoint reloads into Wave 6 (`3` lives, `1` upgrade, `0` score) with zero `pageerror`s, `console.error`s, failed requests, or `>= 400` responses.
@@ -70,9 +70,16 @@ Verified locally on Node `v24.2.0` (`npm run check` + `npm run package:zip`):
 - `npm run format:check` (Prettier): **passed**
 - `npm run lint` (ESLint): **passed (0 errors, 0 warnings)**
 - `npm run typecheck` (`tsc --noEmit`): **passed**
-- `npm test` (Vitest): **11 / 11 test files, 43 / 43 tests passed**
-- `npm run build` (Vite): **passed** (38 modules; expected Phaser `> 500 kB` chunk warning)
-- `npm run test:browser` (Playwright Chromium): **17 / 17 tests passed (1.2 m)** — `m1` (4), `m2` (4), `m3` (3), `m4` (2), `campaign-rehearsal` (1), `checkpoint-production` (1), `distribution` (2)
+- `npm test` (Vitest): **11 / 11 test files, 47 / 47 tests passed**
+- `npm run build` (Vite): **passed** (40 modules; expected Phaser `> 500 kB` chunk warning)
+- `npm run test:browser` (Playwright Chromium): **17 / 17 tests passed (1.6 m)** — `m1` (4), `m2` (4), `m3` (3), `m4` (2), `campaign-rehearsal` (1), `checkpoint-production` (1), `distribution` (2)
+
+## Playability & Polish Pass (`codex/gameplay-polish-and-flow`)
+
+- **Seamless non-boss wave flow:** Regular waves transition immediately via a non-blocking 2.5 s in-canvas wave banner (`data-testid="wave-banner"`) and bonus summary while steering, active player shots, falling pickups, and explosions continue uninterrupted. Blocking clear overlays are reserved for boss victories (`5, 10, 15, 20, 25`) and Victory (`30`).
+- **Combat feedback & diegetic UI:** Added two-layer scrolling parallax starfield, animated thruster plume (boosted after `thruster-boost-1`), muzzle flash, exact clamped impact sparks/rings, top-of-canvas boss HP bar with telegraph border, and reduced-motion-safe camera micro-shake (`src/rendering/effects.ts`).
+- **Scoring & boss upgrades:** Boss hits refresh the active combo timer; Flawless bonus (`+500`) requires zero damage and zero escaped enemies (shown in bonus breakdown); `plasma-core-1` widens bolts (+1 px), `plasma-core-2`/`plasma-core-3` pierce excess damage through destroyed enemies in bottom-to-top spatial order while preserving strictly one shot per Space press (`plasma-core-3` +3 px total extra half-width); `aegis-capacitor` grants a temporary shield on boss-wave entry.
+- **Formations & UX fixes:** Tightened Waves 2–4, Wave 6, and Sectors 2–6 into recognizable formations while keeping Wave 1 identical and preserving Wave 2's `tick 110 -> 200` gap. Added an inline SVG favicon (fixing `/favicon.ico` 404 console errors), removed `#playfield:focus-visible` outline while keeping button focus rings, cleaned Title subtitle and `"—"` remaining count before play, isolated `data-testid="upgrade-earned"`, and added confirmation before `"Restart Wave 1"` wipes a multi-wave run.
 
 ## Known Issues & Residual Risks
 

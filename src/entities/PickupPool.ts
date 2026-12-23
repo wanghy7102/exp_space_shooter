@@ -24,8 +24,8 @@ export class PickupPool {
   /** Subscribe to spawning, enemy drops, movement, collection, wave start, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("wave:start", () => {
-        this.pickups.clear();
+      loop.on("wave:start", ({ seamless }) => {
+        if (!seamless) this.pickups.clear();
       }),
       loop.on("pickup:spawn", ({ kind, x, y }) => this.spawn(kind, x, y)),
       loop.on("enemy:killed", ({ dropPickup, x, y }) => {

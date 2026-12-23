@@ -140,6 +140,17 @@ export function drawProjectileShape(
     const hw = shot.halfWidth;
     graphics.fillStyle(playerHullColor, 1);
     graphics.fillRect(shot.x - hw, shot.y - hh, hw * 2, hh * 2);
+    if (shot.pierce) {
+      // Spearhead nose signals armor-piercing rounds without masking the cyan outer color.
+      graphics.fillTriangle(
+        shot.x - hw - 1,
+        shot.y - hh + 4,
+        shot.x + hw + 1,
+        shot.y - hh + 4,
+        shot.x,
+        shot.y - hh - 5,
+      );
+    }
     graphics.fillStyle(shot.damage > 1 ? overchargeColor : playerCoreColor, 1);
     graphics.fillRect(shot.x - 1, shot.y - hh + 2, 2, hh * 2 - 4);
     return;

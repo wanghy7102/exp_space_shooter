@@ -21,12 +21,30 @@ interface ProjectileCandidate {
   readonly owner: ProjectileOwner;
   readonly box: ColliderBox;
   readonly damage: number;
+  readonly pierce?: boolean;
 }
 
 interface PickupCandidate {
   readonly pickupId: number;
   readonly kind: PickupKind;
   readonly box: ColliderBox;
+}
+
+/** Return the projectile contact point clamped to the struck target box. */
+function clampImpactPoint(
+  shotBox: ColliderBox,
+  enemyBox: ColliderBox,
+): { readonly x: number; readonly y: number } {
+  return {
+    x: Math.min(
+      enemyBox.x + enemyBox.halfWidth,
+      Math.max(enemyBox.x - enemyBox.halfWidth, shotBox.x),
+    ),
+    y: Math.min(
+      enemyBox.y + enemyBox.halfHeight,
+      Math.max(enemyBox.y - enemyBox.halfHeight, shotBox.y),
+    ),
+  };
 }
 
 /** Return true when two axis-aligned bounding boxes strictly overlap. */
@@ -89,8 +107,9 @@ export class CollisionResolver {
   }
 
   /**
-   * Match each player shot to at most one living enemy.
-   * Multi-HP enemies (armored or bosses) continue taking shots until remaining HP hits zero.
+   * Match each player shot against living enemies in bottom-to-top spatial order.
+   * Non-piercing shots stop on their first hit; piercing shots carry excess
+   * damage through destroyed enemies until damage is depleted.
    */
   private resolvePlayerShots(loop: EventLoop<Events>): Set<number> {
     const remainingHp = new Map<number, number>();
@@ -100,22 +119,36 @@ export class CollisionResolver {
     const destroyedEnemies = new Set<number>();
 
     for (const shot of this.playerProjectiles) {
-      for (const enemy of this.enemies) {
-        if (destroyedEnemies.has(enemy.enemyId)) continue;
-        if (!boxesOverlap(shot.box, enemy.box)) continue;
-        const hpAfterHit =
-          (remainingHp.get(enemy.enemyId) ?? enemy.hp) - shot.damage;
+      const candidates = this.enemies
+        .filter(
+          (enemy) =>
+            !destroyedEnemies.has(enemy.enemyId) &&
+            boxesOverlap(shot.box, enemy.box),
+        )
+        // Player shots travel upward, so higher Y is struck first.
+        .sort((a, b) => b.box.y - a.box.y);
+      let shotRemaining = shot.damage;
+      for (const enemy of candidates) {
+        const currentHp = remainingHp.get(enemy.enemyId) ?? enemy.hp;
+        const dealt = Math.min(shotRemaining, currentHp);
+        const hpAfterHit = currentHp - dealt;
         remainingHp.set(enemy.enemyId, hpAfterHit);
         if (hpAfterHit <= 0) {
           destroyedEnemies.add(enemy.enemyId);
         }
+        const canPierce = Boolean(shot.pierce) && shotRemaining > currentHp;
+        shotRemaining = canPierce ? shotRemaining - dealt : 0;
+        const impact = clampImpactPoint(shot.box, enemy.box);
         loop.emit({
           type: "collision:playerShotHitEnemy",
           projectileId: shot.projectileId,
           enemyId: enemy.enemyId,
-          damage: shot.damage,
+          damage: dealt,
+          remainingDamage: shotRemaining,
+          x: impact.x,
+          y: impact.y,
         });
-        break;
+        if (shotRemaining <= 0) break;
       }
     }
     return destroyedEnemies;

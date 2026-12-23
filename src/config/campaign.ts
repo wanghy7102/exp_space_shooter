@@ -14,6 +14,7 @@ export const campaignConfig = {
   totalWaves: 30,
   bossInterval: 5,
   bossWaves: [5, 10, 15, 20, 25, 30] as const,
+  waveBannerDurationTicks: 150, // 2.5 s at 60 Hz for seamless non-boss wave banners
 } as const;
 
 const pickupWidth = 20;
@@ -67,7 +68,7 @@ export const upgradeCatalog: readonly UpgradeSpec[] = [
   {
     id: "plasma-core-1",
     name: "Plasma Core I",
-    description: "+1 shot damage",
+    description: "+1 shot damage & energized lance",
     bossWave: 5,
   },
   {
@@ -79,19 +80,19 @@ export const upgradeCatalog: readonly UpgradeSpec[] = [
   {
     id: "plasma-core-2",
     name: "Plasma Core II",
-    description: "+1 shot damage",
+    description: "+1 shot damage & armor piercing",
     bossWave: 15,
   },
   {
     id: "aegis-capacitor",
     name: "Aegis Capacitor",
-    description: "+0.5 s hit shield & +2 s pickup shield",
+    description: "+0.5 s hit shield, +2 s pickup shield & boss entry shield",
     bossWave: 20,
   },
   {
     id: "plasma-core-3",
     name: "Plasma Core III",
-    description: "+1 shot damage & wider bolts",
+    description: "+1 shot damage & wide piercing lance",
     bossWave: 25,
   },
   {
@@ -124,6 +125,9 @@ export interface ComputedPlayerStats {
   readonly moveSpeedPxPerTick: number;
   readonly invulnerabilityDurationTicks: number;
   readonly shieldPickupDurationTicks: number;
+  readonly piercingShots: boolean;
+  readonly hasBossEntryShield: boolean;
+  readonly hasThrusterBoost: boolean;
 }
 
 /** Provisional M2 upgrade scaling constants. */
@@ -135,10 +139,22 @@ const upgradeScaling = {
     "vanguard-emblem",
   ] as readonly UpgradeId[],
   thrusterSpeedMultiplier: 1.15,
-  plasmaCore3ExtraHalfWidthPx: 2,
+  plasmaCore1ExtraHalfWidthPx: 1,
+  plasmaCore3ExtraHalfWidthPx: 3, // total extra half-width over base shot width
   aegisExtraInvulnerabilityTicks: 30, // +0.5 s
   aegisExtraShieldPickupTicks: 120, // +2.0 s
 } as const;
+
+/** Return bonus projectile half-width granted by plasma core upgrades. */
+function computeExtraHalfWidth(owned: ReadonlySet<UpgradeId>): number {
+  if (owned.has("plasma-core-3")) {
+    return upgradeScaling.plasmaCore3ExtraHalfWidthPx;
+  }
+  if (owned.has("plasma-core-1")) {
+    return upgradeScaling.plasmaCore1ExtraHalfWidthPx;
+  }
+  return 0;
+}
 
 /** Compute effective player stats from owned permanent upgrades and overcharge state. */
 export function computePlayerStats(
@@ -152,25 +168,26 @@ export function computePlayerStats(
   }
   const hasThruster = owned.has("thruster-boost-1");
   const hasAegis = owned.has("aegis-capacitor");
-  const hasWideBolt = owned.has("plasma-core-3");
+  const speedMultiplier = hasThruster
+    ? upgradeScaling.thrusterSpeedMultiplier
+    : 1;
 
   return {
     shotDamage: 1 + damageBonus + (tempOverchargeActive ? 1 : 0),
     shotHalfWidth:
-      projectileConfig.player.halfWidth +
-      (hasWideBolt ? upgradeScaling.plasmaCore3ExtraHalfWidthPx : 0),
+      projectileConfig.player.halfWidth + computeExtraHalfWidth(owned),
     shotSpeedPxPerTick:
-      projectileConfig.player.speedPxPerTick *
-      (hasThruster ? upgradeScaling.thrusterSpeedMultiplier : 1),
-    moveSpeedPxPerTick:
-      playerConfig.speedPxPerTick *
-      (hasThruster ? upgradeScaling.thrusterSpeedMultiplier : 1),
+      projectileConfig.player.speedPxPerTick * speedMultiplier,
+    moveSpeedPxPerTick: playerConfig.speedPxPerTick * speedMultiplier,
     invulnerabilityDurationTicks:
       playerConfig.invulnerabilityDurationTicks +
       (hasAegis ? upgradeScaling.aegisExtraInvulnerabilityTicks : 0),
     shieldPickupDurationTicks:
       pickupConfig.shieldDurationTicks +
       (hasAegis ? upgradeScaling.aegisExtraShieldPickupTicks : 0),
+    piercingShots: owned.has("plasma-core-2") || owned.has("plasma-core-3"),
+    hasBossEntryShield: hasAegis,
+    hasThrusterBoost: hasThruster,
   };
 }
 

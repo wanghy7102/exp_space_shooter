@@ -38,6 +38,7 @@ function runScenario(
 
   return {
     status: world.snapshot.status,
+    wave: world.snapshot.wave?.waveNumber,
     lives: world.snapshot.player?.lives,
     x: world.snapshot.player?.x,
     y: world.snapshot.player?.y,
@@ -49,7 +50,7 @@ function runScenario(
 }
 
 describe("Frame partition determinism", () => {
-  it("produces identical Wave Clear outcomes across frame partitions", () => {
+  it("produces identical seamless Wave 2 outcomes across frame partitions", () => {
     // Dodge straight enemies then return and sweep left/right while avoiding aimed shots.
     const actions: ScriptedAction[] = [
       {
@@ -86,7 +87,8 @@ describe("Frame partition determinism", () => {
     const sixtyHz = runScenario(Array<number>(6).fill(100 / 6), 130, actions);
     const uneven = runScenario([15, 35, 50], 130, actions);
 
-    expect(coarse.status).toBe("wave-clear");
+    expect(coarse.status).toBe("playing");
+    expect(coarse.wave).toBe(2);
     expect(sixtyHz).toEqual(coarse);
     expect(uneven).toEqual(coarse);
   });
