@@ -14,7 +14,10 @@ The palette and specific effects remain open.
 ## M3 art pass
 
 The original generated ringed planet and nebula backdrop sits behind the
-combat layer. Player and enemy accents preserve their existing color and
-silhouette cues. Hull plating and explosion effects are drawn in Phaser.
+combat layer. Original generated sprite artwork depicts the player fighter,
+three regular enemy classes and six distinct boss hulls. Cyan running lights,
+contrasting enemy paint and recognizable silhouettes help tell ships apart.
+Phaser scales the sprites to the existing hitboxes and draws armor indicators,
+attack warnings and explosion effects separately.
 Reduced motion removes expanding debris and shield blinking while retaining
 the shield ring and a fading hit effect.

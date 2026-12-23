@@ -18,6 +18,8 @@ import { UpgradeSystem } from "../game/UpgradeSystem";
 import { WaveDirector } from "../game/WaveDirector";
 import { KeyboardAdapter } from "../input/KeyboardAdapter";
 import { GameRenderer } from "../rendering/GameRenderer";
+import { connectBattleProbe } from "../rendering/BattleProbe";
+import { preloadShipSprites } from "../rendering/ShipSprites";
 import {
   CheckpointStorage,
   type CheckpointLoadResult,
@@ -75,8 +77,9 @@ function connectCombatAudio(loop: EventLoop<Events>): () => void {
 export class BattleScene extends Phaser.Scene {
   private session?: GameSession;
 
-  /** Load the original backdrop once before the campaign scene starts. */
+  /** Load the backdrop and ship artwork before the campaign scene starts. */
   preload(): void {
+    preloadShipSprites(this);
     this.load.image(
       "deep-space",
       new URL("../rendering/deep-space.jpg", import.meta.url).href,
@@ -105,6 +108,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.addBackdrop();
     const disconnect = combineUnsubscribes([
+      connectBattleProbe(loop, this.game.canvas),
       ...wireDomain(loop, start, loadResult, storage),
       new KeyboardAdapter().connect(
         loop,
@@ -113,7 +117,7 @@ export class BattleScene extends Phaser.Scene {
         start.initialStatus !== "playing",
       ),
       connectCombatAudio(loop),
-      new GameRenderer().connect(loop, this.add.graphics()),
+      new GameRenderer().connect(loop, this),
       new HudAdapter().connect(loop, {
         onRetry: () => restartWith("new"),
         onNextWave: () => loop.emit({ type: "campaign:nextWave" }),

@@ -18,9 +18,32 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   const backdrop = page.waitForResponse(
     (response) => /deep-space[^/]*\.jpg$/.test(response.url()) && response.ok(),
   );
+  const shipArtwork = [
+    "player",
+    "straight",
+    "zigzag",
+    "shooter",
+    "boss-1",
+    "boss-2",
+    "boss-3",
+    "boss-4",
+    "boss-5",
+    "boss-6",
+  ].map((name) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname
+          .split("/")
+          .at(-1)
+          ?.startsWith(name + "-") === true &&
+        response.url().endsWith(".png") &&
+        response.ok(),
+    ),
+  );
   await page.goto("./");
-  await backdrop;
+  await Promise.all([backdrop, ...shipArtwork]);
   await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.locator("canvas")).not.toHaveAttribute("data-battle-probe");
 
   const root = page.locator("html");
   const soundtrack = page.getByTestId("soundtrack");
