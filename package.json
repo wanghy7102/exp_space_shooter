@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "package:zip": "cd dist && rm -f \"../space-shooter-v${npm_package_version}.zip\" && zip -r \"../space-shooter-v${npm_package_version}.zip\" . -x '*.DS_Store'",
     "preview": "vite preview",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -31,12 +31,21 @@ jobs:
           fi
       - run: npx playwright install --with-deps chromium
       - run: npm run check
-      - name: Package release archive
-        run: (cd dist && zip -r "../space-shooter-${GITHUB_REF_NAME}.zip" .)
+      - name: Package release archive and checksum
+        run: |
+          npm run package:zip
+          archive="space-shooter-${GITHUB_REF_NAME}.zip"
+          sha256sum "${archive}" > "${archive}.sha256"
+          {
+            echo "### Release Archive Checksum"
+            echo "\`$(cat "${archive}.sha256")\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
       - uses: actions/upload-artifact@v4
         with:
           name: release-zip
-          path: space-shooter-${{ github.ref_name }}.zip
+          path: |
+            space-shooter-${{ github.ref_name }}.zip
+            space-shooter-${{ github.ref_name }}.zip.sha256
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -53,7 +62,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-zip
-      - name: Publish GitHub Release
+      - name: Verify checksum and create draft GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" "space-shooter-${GITHUB_REF_NAME}.zip" --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes
+        run: |
+          archive="space-shooter-${GITHUB_REF_NAME}.zip"
+          sha256sum -c "${archive}.sha256"
+          gh release create "${GITHUB_REF_NAME}" "${archive}" "${archive}.sha256" --repo "${GITHUB_REPOSITORY}" --verify-tag --draft --generate-notes
