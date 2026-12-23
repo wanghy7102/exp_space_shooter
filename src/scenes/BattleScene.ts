@@ -1,4 +1,6 @@
 import Phaser from "phaser";
+import { viewport } from "../config";
+import { CombatAudio } from "../audio/CombatAudio";
 import { Boss } from "../entities/Boss";
 import { EnemyFleet } from "../entities/EnemyFleet";
 import { PickupPool } from "../entities/PickupPool";
@@ -60,12 +62,26 @@ function wireDomain(
   ];
 }
 
+/** Attach combat cues when the shared audio control is available. */
+function connectCombatAudio(loop: EventLoop<Events>): () => void {
+  const button = document.querySelector<HTMLButtonElement>("#sound-toggle");
+  return button ? new CombatAudio().connect(loop, button) : () => undefined;
+}
+
 /**
  * Wire one fresh campaign simulation, storage adapter, renderer, keyboard
  * adapter, and HUD per scene start, disposing every subscription on shutdown.
  */
 export class BattleScene extends Phaser.Scene {
   private session?: GameSession;
+
+  /** Load the original backdrop once before the campaign scene starts. */
+  preload(): void {
+    this.load.image(
+      "deep-space",
+      new URL("../rendering/deep-space.jpg", import.meta.url).href,
+    );
+  }
 
   /** Build a fresh EventLoop world and register cleanup for scene restart/shutdown. */
   create(data?: SceneStartData): void {
@@ -87,6 +103,7 @@ export class BattleScene extends Phaser.Scene {
       this.scene.restart({ mode });
     };
 
+    this.addBackdrop();
     const disconnect = combineUnsubscribes([
       ...wireDomain(loop, start, loadResult, storage),
       new KeyboardAdapter().connect(
@@ -95,6 +112,7 @@ export class BattleScene extends Phaser.Scene {
         window,
         start.initialStatus !== "playing",
       ),
+      connectCombatAudio(loop),
       new GameRenderer().connect(loop, this.add.graphics()),
       new HudAdapter().connect(loop, {
         onRetry: () => restartWith("new"),
@@ -105,6 +123,14 @@ export class BattleScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);
     this.session.frame(0);
+  }
+
+  /** Scale the static art to the logical playfield. */
+  private addBackdrop(): void {
+    this.add
+      .image(0, 0, "deep-space")
+      .setOrigin(0)
+      .setDisplaySize(viewport.width, viewport.height);
   }
 
   /** Pass elapsed frame milliseconds across the fixed-timestep simulation boundary. */

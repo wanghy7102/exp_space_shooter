@@ -101,9 +101,8 @@ function processKeyDown(
   state: KeyboardState,
   onRetry: () => void,
 ): void {
-  // Let the focused overlay button (Retry / Next Wave / Continue) handle Space natively.
-  if (state.runEnded && event.code === "Space" && isButtonTarget(event.target))
-    return;
+  // Space activates focused controls, including the in-game audio toggle.
+  if (event.code === "Space" && isButtonTarget(event.target)) return;
   if (preventedCodes.has(event.code)) event.preventDefault();
   if (event.repeat) return;
 

@@ -57,6 +57,7 @@ export function drawBossShape(
     boss.y + hh,
   );
 
+  drawBossPlating(graphics, boss);
   graphics.fillStyle(bossCoreColor, boss.telegraphing ? 1 : 0.75);
   graphics.fillCircle(boss.x, boss.y + 4, boss.telegraphing ? 11 : 7);
 
@@ -65,6 +66,30 @@ export function drawBossShape(
     graphics.lineStyle(3, bossTelegraphColor, 0.95);
     graphics.strokeCircle(boss.x, boss.y + hh * 0.55, 10 + pulse);
   }
+}
+
+/** Layer armor plating over both wing spars and outline the reactor. */
+function drawBossPlating(
+  graphics: Phaser.GameObjects.Graphics,
+  boss: BossSnapshot,
+): void {
+  const hw = bossConfig.halfWidth;
+  const hh = bossConfig.halfHeight;
+  // Layer reinforced hull plating over the two wing spars.
+  graphics.fillStyle(0x24364b, 1);
+  for (const side of [-1, 1]) {
+    const sparsX = boss.x + side * hw * 0.76;
+    graphics.fillRect(sparsX - 5, boss.y - hh * 0.34, 10, hh * 0.91);
+    graphics.lineStyle(1, 0x87a5bd, 0.85);
+    graphics.lineBetween(
+      sparsX - 5,
+      boss.y - hh * 0.34,
+      sparsX + 5,
+      boss.y - hh * 0.34,
+    );
+  }
+  graphics.fillStyle(0x291b33, 1);
+  graphics.fillCircle(boss.x, boss.y + 4, 13);
 }
 
 /** Draw tiny pip indicators above multi-HP enemies so damage upgrades are legible. */
@@ -115,6 +140,16 @@ export function drawEnemyShape(
     graphics.fillCircle(enemy.x, enemy.y - 1, 5);
   }
 
+  graphics.lineStyle(1, 0x293b52, 0.9);
+  for (const side of [-1, 1]) {
+    const panelX = enemy.x + side * hw * 0.38;
+    graphics.lineBetween(
+      panelX,
+      enemy.y - hh * 0.48,
+      panelX + side * 2,
+      enemy.y + hh * 0.12,
+    );
+  }
   if (enemy.maxHp > 1) drawArmorPips(graphics, enemy, hh);
 }
 

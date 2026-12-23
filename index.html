@@ -170,6 +170,20 @@
         outline: 2px solid #ffe066;
         outline-offset: 2px;
       }
+      #sound-toggle {
+        margin-inline-start: 0.65rem;
+        padding: 0.35rem 0.65rem;
+        border: 1px solid #4b6681;
+        border-radius: 0.25rem;
+        background: #172538;
+        color: #e8f5ff;
+        font: inherit;
+        cursor: pointer;
+      }
+      #sound-toggle:focus-visible {
+        outline: 2px solid #72ebd9;
+        outline-offset: 3px;
+      }
       .controls {
         margin: 0;
         font-size: 12px;
@@ -239,7 +253,10 @@
         </div>
       </section>
     </main>
-    <p class="controls">WASD / Arrows: Move · Space: Fire · Enter / R: Retry</p>
+    <p class="controls">
+      WASD / Arrows: Move · Space: Fire · Enter / R: Retry
+      <button type="button" id="sound-toggle">Mute audio</button>
+    </p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
