@@ -19,10 +19,12 @@ import {
   drawPickupShape,
   drawProjectileShape,
 } from "./drawShapes";
+import { CombatEffects } from "./effects";
 import { MotionPreference } from "./MotionPreference";
 import { ShipSprites } from "./ShipSprites";
 
 const explosionTicks = 24;
+const shakeDurationTicks = 6;
 const playerHullColor = 0x72ebd9;
 const shieldBlinkPeriodTicks = 6;
 const shieldBlinkHalfPeriod = shieldBlinkPeriodTicks / 2;
@@ -41,8 +43,11 @@ interface Explosion {
 /** Paint the combat snapshots and tick-driven effects over the space backdrop. */
 export class GameRenderer {
   private readonly explosions: Explosion[] = [];
+  private readonly combatEffects = new CombatEffects();
   private readonly motion = new MotionPreference();
   private paused = false;
+  private shakeTicks = 0;
+  private shakeAmplitudePx = 0;
   private player: PlayerSnapshot | undefined;
   private enemies: readonly EnemySnapshot[] = [];
   private boss: BossSnapshot | undefined;
@@ -59,25 +64,48 @@ export class GameRenderer {
     return combineUnsubscribes([
       button ? this.motion.connect(button) : () => undefined,
       this.subscribe(loop),
-      loop.on("present", () => this.drawFrame(effects, graphics, ships)),
+      loop.on("present", () => this.drawFrame(scene, effects, graphics, ships)),
+      () => scene.cameras?.main?.setScroll(0, 0),
     ]);
   }
 
   /** Collect snapshots and age visual effects alongside simulation ticks. */
   private subscribe(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      this.subscribeSnapshots(loop),
       loop.on("enemy:killed", ({ x, y, isBoss }) => {
         this.explosions.push({ x, y, radius: isBoss ? 54 : 21, age: 0 });
       }),
+      loop.on("projectile:spawn", ({ owner, x, y }) => {
+        if (owner === "player") this.combatEffects.triggerMuzzle(x, y);
+      }),
+      loop.on("collision:playerShotHitEnemy", ({ x, y }) => {
+        if (x !== undefined && y !== undefined) {
+          this.combatEffects.triggerHitSpark(x, y);
+        }
+      }),
+      loop.on("player:damaged", () => this.triggerShake(3)),
+      loop.on("boss:defeated", () => this.triggerShake(5)),
       loop.on("run:pauseChanged", ({ paused }) => {
         this.paused = paused;
+        if (paused) this.resetShake();
       }),
+      loop.on("run:ended", () => this.resetShake()),
       loop.on("advance", () => {
-        if (!this.paused) this.ageExplosions();
+        if (!this.paused) this.stepEffects();
       }),
-      loop.on("wave:start", () => {
+      loop.on("wave:start", ({ seamless }) => {
+        if (seamless) return;
         this.explosions.length = 0;
+        this.combatEffects.reset();
+        this.resetShake();
       }),
+    ]);
+  }
+
+  /** Capture immutable render snapshots for the next `present` pass. */
+  private subscribeSnapshots(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
       loop.on("render:player", ({ player }) => {
         this.player = player;
       }),
@@ -96,24 +124,75 @@ export class GameRenderer {
     ]);
   }
 
+  /** Clear active shake timer and amplitude so later smaller hits use their own amplitude. */
+  private resetShake(): void {
+    this.shakeTicks = 0;
+    this.shakeAmplitudePx = 0;
+  }
+
+  /** Start a brief reduced-motion-safe camera micro-shake impulse. */
+  private triggerShake(amplitudePx: number): void {
+    if (this.motion.reduced) return;
+    this.shakeTicks = shakeDurationTicks;
+    this.shakeAmplitudePx = Math.max(this.shakeAmplitudePx, amplitudePx);
+  }
+
+  /** Advance explosions, parallax stars, muzzle flash, hit sparks, and shake decay. */
+  private stepEffects(): void {
+    this.ageExplosions();
+    this.combatEffects.tick(this.motion.reduced);
+    if (this.shakeTicks > 0) {
+      this.shakeTicks -= 1;
+      if (this.shakeTicks === 0) this.shakeAmplitudePx = 0;
+    }
+  }
+
+  /** Apply deterministic micro-shake camera offset or reset to origin. */
+  private applyCameraShake(scene: Phaser.Scene): void {
+    const camera = scene.cameras?.main;
+    if (!camera) return;
+    if (this.motion.reduced || this.paused || this.shakeTicks <= 0) {
+      camera.setScroll(0, 0);
+      return;
+    }
+    const sign = this.shakeTicks % 2 === 0 ? 1 : -1;
+    const decay = this.shakeTicks / shakeDurationTicks;
+    const offset = Math.round(this.shakeAmplitudePx * decay) * sign;
+    camera.setScroll(offset, Math.round(offset * 0.5));
+  }
+
   /** Repaint the entire playfield for the current frame. */
   private drawFrame(
+    scene: Phaser.Scene,
     effects: Phaser.GameObjects.Graphics,
     graphics: Phaser.GameObjects.Graphics,
     ships: ShipSprites,
   ): void {
+    this.applyCameraShake(scene);
     effects.clear();
     graphics.clear();
+    this.combatEffects.drawStars(effects);
     this.drawExplosions(effects);
+    if (this.player && this.player.lives > 0) {
+      this.combatEffects.drawThrusterPlume(
+        effects,
+        this.player,
+        this.motion.reduced,
+      );
+    }
     ships.showBoss(this.boss);
     ships.showEnemies(this.enemies);
     ships.showPlayer(this.player, this.playerOpacity());
-    if (this.boss) drawBossWarning(graphics, this.boss, this.motion.reduced);
+    if (this.boss) {
+      drawBossWarning(graphics, this.boss, this.motion.reduced);
+      this.combatEffects.drawBossBar(graphics, this.boss, this.motion.reduced);
+    }
     for (const enemy of this.enemies) {
       if (enemy.maxHp > 1) drawArmorPips(graphics, enemy);
     }
     for (const pickup of this.pickups) drawPickupShape(graphics, pickup);
     for (const shot of this.projectiles) drawProjectileShape(graphics, shot);
+    this.combatEffects.drawImpacts(graphics, this.motion.reduced);
     if (this.player && this.player.lives > 0) {
       this.drawNavigationLights(graphics, this.player);
       this.drawPlayerAuras(graphics, this.player);

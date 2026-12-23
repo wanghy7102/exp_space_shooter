@@ -92,9 +92,18 @@ const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
   },
 };
 
-const lanePresets = [
-  110, 370, 240, 140, 340, 180, 300, 95, 385, 220, 260, 150, 330,
-] as const;
+const formationLanes = {
+  vWing: [240, 165, 315, 95, 385],
+  flankers: [105, 375, 165, 315, 240],
+  crossfire: [130, 350, 240, 185, 295],
+} as const;
+
+type FormationName = keyof typeof formationLanes;
+const formationOrder: readonly FormationName[] = [
+  "vWing",
+  "flankers",
+  "crossfire",
+];
 
 /** Choose a deterministic optional pickup drop for a wave enemy slot. */
 function pickDropKind(
@@ -111,29 +120,60 @@ function pickDropKind(
   return undefined;
 }
 
-/** Build deterministic escalating enemy schedules for non-boss waves. */
+/** Map a sub-wave enemy slot to a recognizable formation X coordinate and stagger tick. */
+function formationSlot(
+  formation: FormationName,
+  slotIndex: number,
+  waveOffset: number,
+): { readonly x: number; readonly tickOffset: number } {
+  const lanes = formationLanes[formation];
+  const baseX = lanes[slotIndex % lanes.length] ?? 240;
+  // Slightly mirror pairs across waves for variety without breaking readability.
+  const x = waveOffset % 2 === 1 ? 480 - baseX : baseX;
+  if (formation === "vWing") {
+    const pairStep = Math.ceil(slotIndex / 2);
+    return { x, tickOffset: pairStep * 20 };
+  }
+  if (formation === "flankers") {
+    const pairStep = Math.floor(slotIndex / 2);
+    return { x, tickOffset: pairStep * 26 };
+  }
+  return {
+    x,
+    tickOffset: Math.floor(slotIndex / 2) * 24 + (slotIndex % 2) * 8,
+  };
+}
+
+/** Build deterministic escalating enemy formations for non-boss waves. */
 function buildStandardWave(waveNumber: number, sector: number): WaveDefinition {
   const stepInSector = ((waveNumber - 1) % 5) + 1;
   const enemyCount = Math.min(13, 5 + sector + stepInSector);
-  const spacingTicks = Math.max(28, 52 - sector * 3 - stepInSector);
-  const subWaveGapTicks = 80;
+  const subWaveGapTicks = Math.max(48, 66 - sector * 3);
   const halfIndex = Math.ceil(enemyCount / 2);
   const baseHp = Math.min(4, Math.ceil((sector + 1) / 2));
   const speedMultiplier = Number(
     (1 + (sector - 1) * 0.06 + (stepInSector - 1) * 0.02).toFixed(2),
   );
-  const enemies: EnemySpawnSpec[] = [];
   const kinds = ["straight", "zigzag", "shooter"] as const;
+  const enemies: EnemySpawnSpec[] = [];
 
   for (let i = 0; i < enemyCount; i++) {
-    const gap = i >= halfIndex ? subWaveGapTicks : 0;
-    const tick = 28 + i * spacingTicks + gap;
-    const kind = kinds[i % kinds.length] ?? "straight";
-    const x = lanePresets[(i + waveNumber) % lanePresets.length] ?? 240;
+    const inSecondGroup = i >= halfIndex;
+    const localIdx = inSecondGroup ? i - halfIndex : i;
+    const formation =
+      formationOrder[(waveNumber + (inSecondGroup ? 1 : 0)) % 3] ?? "vWing";
+    const slot = formationSlot(formation, localIdx, waveNumber);
+    const groupStartTick = inSecondGroup
+      ? 24 + Math.ceil(halfIndex / 2) * 26 + subWaveGapTicks
+      : 24;
+    const tick = groupStartTick + slot.tickOffset;
+    const kind =
+      kinds[(i + (inSecondGroup ? 1 : 0)) % kinds.length] ?? "straight";
     const hp = sector === 5 && i % 2 === 1 ? 4 : baseHp;
     const dropPickup = pickDropKind(waveNumber, stepInSector, i, enemyCount);
-    enemies.push({ tick, kind, x, hp, speedMultiplier, dropPickup });
+    enemies.push({ tick, kind, x: slot.x, hp, speedMultiplier, dropPickup });
   }
+  enemies.sort((a, b) => a.tick - b.tick);
   return { waveNumber, sector, enemies, boss: null };
 }
 
@@ -173,14 +213,48 @@ const earlyWaveOverrides: Readonly<Record<number, WaveDefinition>> = {
     waveNumber: 2,
     sector: 1,
     enemies: [
-      { tick: 30, kind: "straight", x: 100 },
-      { tick: 65, kind: "straight", x: 380 },
+      // Paired flankers converging on center zigzag.
+      { tick: 24, kind: "straight", x: 100 },
+      { tick: 24, kind: "straight", x: 380 },
       { tick: 110, kind: "zigzag", x: 240, dropPickup: "shield" },
       // Intentional 90-tick gap between sub-waves to verify waves cannot clear early.
-      { tick: 200, kind: "shooter", x: 140 },
-      { tick: 250, kind: "zigzag", x: 340 },
-      { tick: 300, kind: "shooter", x: 320 },
-      { tick: 350, kind: "straight", x: 240 },
+      { tick: 200, kind: "shooter", x: 135 },
+      { tick: 200, kind: "shooter", x: 345 },
+      { tick: 240, kind: "zigzag", x: 240 },
+      { tick: 270, kind: "straight", x: 240 },
+    ],
+    boss: null,
+  },
+  3: {
+    waveNumber: 3,
+    sector: 1,
+    enemies: [
+      // V-wing spearhead opening.
+      { tick: 24, kind: "straight", x: 240 },
+      { tick: 44, kind: "zigzag", x: 155 },
+      { tick: 44, kind: "zigzag", x: 325, dropPickup: "overcharge" },
+      { tick: 120, kind: "shooter", x: 115 },
+      { tick: 120, kind: "shooter", x: 365 },
+      { tick: 160, kind: "straight", x: 195 },
+      { tick: 160, kind: "straight", x: 285 },
+      { tick: 205, kind: "zigzag", x: 240 },
+    ],
+    boss: null,
+  },
+  4: {
+    waveNumber: 4,
+    sector: 1,
+    enemies: [
+      // Twin pincer sweep + synchronized shooter line.
+      { tick: 24, kind: "zigzag", x: 115 },
+      { tick: 24, kind: "zigzag", x: 365 },
+      { tick: 52, kind: "straight", x: 240, dropPickup: "shield" },
+      { tick: 118, kind: "shooter", x: 120 },
+      { tick: 118, kind: "shooter", x: 240 },
+      { tick: 118, kind: "shooter", x: 360 },
+      { tick: 168, kind: "straight", x: 160 },
+      { tick: 168, kind: "straight", x: 320 },
+      { tick: 205, kind: "zigzag", x: 240, dropPickup: "overcharge" },
     ],
     boss: null,
   },
@@ -188,13 +262,14 @@ const earlyWaveOverrides: Readonly<Record<number, WaveDefinition>> = {
     waveNumber: 6,
     sector: 2,
     enemies: [
-      { tick: 30, kind: "straight", x: 120, hp: 2 },
-      { tick: 75, kind: "straight", x: 360, hp: 2 },
-      { tick: 120, kind: "zigzag", x: 240, hp: 2, dropPickup: "overcharge" },
-      { tick: 205, kind: "shooter", x: 150, hp: 2 },
-      { tick: 255, kind: "zigzag", x: 330, hp: 2 },
-      { tick: 310, kind: "shooter", x: 320, hp: 2 },
-      { tick: 360, kind: "straight", x: 240, hp: 2 },
+      // Armored V-wing followed by crossfire shooters.
+      { tick: 24, kind: "straight", x: 240, hp: 2 },
+      { tick: 46, kind: "straight", x: 130, hp: 2 },
+      { tick: 46, kind: "straight", x: 350, hp: 2, dropPickup: "overcharge" },
+      { tick: 120, kind: "shooter", x: 145, hp: 2 },
+      { tick: 120, kind: "shooter", x: 335, hp: 2 },
+      { tick: 160, kind: "zigzag", x: 195, hp: 2 },
+      { tick: 160, kind: "zigzag", x: 285, hp: 2 },
     ],
     boss: null,
   },

@@ -46,7 +46,8 @@ describe("Combat resolution, wave clear, priority, and teardown", () => {
       damage: 1,
     });
     expect(killed).toHaveLength(1);
-    expect(world.snapshot.status).toBe("wave-clear");
+    expect(world.snapshot.status).toBe("playing");
+    expect(world.snapshot.wave?.waveNumber).toBe(2);
   });
 
   it("prioritizes fatal player hit over simultaneous wave clear on the same tick", () => {
@@ -92,21 +93,23 @@ describe("Combat resolution, wave clear, priority, and teardown", () => {
     expect(outcomes).toEqual(["game-over"]);
   });
 
-  it("stops simulation after wave clear and isolates state across restarts", () => {
+  it("advances seamlessly to wave 2 on wave 1 clear and isolates state across restarts", () => {
     const firstWorld = createTestWorld([
       { tick: 1, kind: "straight", x: playerConfig.startX },
     ]);
     const kills: number[] = [];
+    const cleared: number[] = [];
     firstWorld.loop.on("enemy:killed", ({ enemyId }) => kills.push(enemyId));
+    firstWorld.loop.on("wave:cleared", ({ waveNumber }) =>
+      cleared.push(waveNumber),
+    );
 
     firstWorld.loop.emit({ type: "input:fire" });
     firstWorld.stepTicks(120);
     expect(kills).toHaveLength(1);
-    expect(firstWorld.snapshot.status).toBe("wave-clear");
-
-    // Further ticks after clear must not emit additional actions.
-    firstWorld.stepTicks(60);
-    expect(kills).toHaveLength(1);
+    expect(cleared).toEqual([1]);
+    expect(firstWorld.snapshot.status).toBe("playing");
+    expect(firstWorld.snapshot.wave?.waveNumber).toBe(2);
 
     // Tear down first world and verify inputs produce no effects on it.
     firstWorld.disconnect();
@@ -151,6 +154,7 @@ describe("Combat resolution, wave clear, priority, and teardown", () => {
     const livesBefore = player.lives;
     world.stepTicks(1);
     expect(world.snapshot.player?.lives).toBe(livesBefore);
-    expect(world.snapshot.status).toBe("wave-clear");
+    expect(world.snapshot.status).toBe("playing");
+    expect(world.snapshot.wave?.waveNumber).toBe(2);
   });
 });

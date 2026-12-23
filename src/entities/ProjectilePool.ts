@@ -17,7 +17,8 @@ interface ProjectileRecord {
   readonly halfHeight: number;
   readonly vx: number;
   readonly vy: number;
-  readonly damage: number;
+  readonly pierce: boolean;
+  damage: number;
   x: number;
   y: number;
 }
@@ -43,30 +44,17 @@ export class ProjectilePool {
   /** Subscribe to spawn, move, collision, consumption, wave start, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("wave:start", () => {
-        this.projectiles.clear();
+      loop.on("wave:start", ({ seamless }) => {
+        if (!seamless) this.projectiles.clear();
       }),
-      loop.on("projectile:spawn", (event) => {
-        const bounds = projectileConfig[event.owner];
-        const id = this.nextId;
-        this.nextId += 1;
-        this.projectiles.set(id, {
-          id,
-          owner: event.owner,
-          x: event.x,
-          y: event.y,
-          vx: event.vx,
-          vy: event.vy,
-          damage: Math.max(1, event.damage ?? 1),
-          halfWidth: event.halfWidth ?? bounds.halfWidth,
-          halfHeight: bounds.halfHeight,
-        });
-      }),
+      loop.on("projectile:spawn", (event) => this.spawnProjectile(event)),
       loop.on("move", () => this.stepAll()),
       loop.on("collectColliders", () => this.emitColliders(loop)),
-      loop.on("collision:playerShotHitEnemy", ({ projectileId }) => {
-        this.projectiles.delete(projectileId);
-      }),
+      loop.on(
+        "collision:playerShotHitEnemy",
+        ({ projectileId, remainingDamage }) =>
+          this.handlePlayerShotHit(projectileId, remainingDamage),
+      ),
       loop.on("projectile:consume", ({ projectileId }) => {
         this.projectiles.delete(projectileId);
       }),
@@ -77,6 +65,39 @@ export class ProjectilePool {
         }),
       ),
     ]);
+  }
+
+  /** Register a newly spawned player or enemy projectile record. */
+  private spawnProjectile(event: Events["projectile:spawn"]): void {
+    const bounds = projectileConfig[event.owner];
+    const id = this.nextId;
+    this.nextId += 1;
+    this.projectiles.set(id, {
+      id,
+      owner: event.owner,
+      x: event.x,
+      y: event.y,
+      vx: event.vx,
+      vy: event.vy,
+      damage: Math.max(1, event.damage ?? 1),
+      halfWidth: event.halfWidth ?? bounds.halfWidth,
+      halfHeight: bounds.halfHeight,
+      pierce: Boolean(event.pierce),
+    });
+  }
+
+  /** Reduce remaining damage for piercing hits or remove depleted projectiles. */
+  private handlePlayerShotHit(
+    projectileId: number,
+    remainingDamage?: number,
+  ): void {
+    const shot = this.projectiles.get(projectileId);
+    if (!shot) return;
+    if (remainingDamage !== undefined && remainingDamage > 0) {
+      shot.damage = remainingDamage;
+      return;
+    }
+    this.projectiles.delete(projectileId);
   }
 
   /** Advance every active projectile and delete shots that leave the viewport. */
@@ -98,6 +119,7 @@ export class ProjectilePool {
         projectileId: shot.id,
         owner: shot.owner,
         damage: shot.damage,
+        pierce: shot.pierce,
         box: {
           x: shot.x,
           y: shot.y,
@@ -119,6 +141,7 @@ export class ProjectilePool {
         y: shot.y,
         damage: shot.damage,
         halfWidth: shot.halfWidth,
+        pierce: shot.pierce,
       });
     }
     return snapshots;

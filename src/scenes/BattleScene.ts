@@ -78,29 +78,86 @@ function fixtureSearch(): string {
     : "";
 }
 
-/** Confirm before starting a campaign that can replace an unfinished checkpoint. */
-function confirmNewCampaign(storage: CheckpointStorage): boolean {
+/** Confirm before resetting a multi-wave run or replacing an unfinished checkpoint. */
+function confirmNewCampaign(
+  storage: CheckpointStorage,
+  confirmWaveReset: boolean,
+): boolean {
   const checkpoint = storage.load().checkpoint;
-  return (
-    !checkpoint ||
-    checkpoint.campaignCompleted ||
-    window.confirm(
+  if (checkpoint && !checkpoint.campaignCompleted) {
+    return window.confirm(
       "Start a new campaign? Defeating its first boss will replace your saved checkpoint.",
-    )
-  );
+    );
+  }
+  if (confirmWaveReset) {
+    return window.confirm(
+      "Restart at Wave 1? Your current run progress and score will be lost.",
+    );
+  }
+  return true;
 }
 
-/** Schedule at most one scene replacement and protect unfinished saves. */
+/** Schedule at most one scene replacement and protect active runs and unfinished saves. */
 function createRestart(
   scene: Phaser.Scenes.ScenePlugin,
   storage: CheckpointStorage,
+  shouldConfirmWaveReset: () => boolean,
 ) {
   let restarting = false;
   return (mode: NonNullable<SceneStartData["mode"]>): void => {
-    if (restarting || (mode === "new" && !confirmNewCampaign(storage))) return;
+    if (
+      restarting ||
+      (mode === "new" && !confirmNewCampaign(storage, shouldConfirmWaveReset()))
+    ) {
+      return;
+    }
     restarting = true;
     scene.restart({ mode });
   };
+}
+
+/** Track current wave and status so Restart Wave 1 confirms on multi-wave runs. */
+function trackWaveResetState(loop: EventLoop<Events>, start: StartConfig) {
+  let latestWave = start.startWave;
+  let latestStatus = start.initialStatus;
+  const unsub = combineUnsubscribes([
+    loop.on("render:wave", ({ wave }) => {
+      latestWave = wave.waveNumber;
+    }),
+    loop.on("render:run", ({ status }) => {
+      latestStatus = status;
+    }),
+  ]);
+  const shouldConfirmWaveReset = (): boolean =>
+    latestStatus === "wave-clear" ||
+    (latestWave > 1 && latestStatus === "playing");
+  return { unsub, shouldConfirmWaveReset };
+}
+
+/** Wire input, audio, navigation, renderer, and HUD adapters for one scene run. */
+function wireAdapters(
+  loop: EventLoop<Events>,
+  scene: Phaser.Scene,
+  start: StartConfig,
+  restartWith: (mode: NonNullable<SceneStartData["mode"]>) => void,
+) {
+  return [
+    new KeyboardAdapter().connect(
+      loop,
+      () => restartWith("new"),
+      window,
+      start.initialStatus !== "playing",
+    ),
+    connectCombatAudio(loop),
+    connectNavigation(loop),
+    new GameRenderer().connect(loop, scene),
+    new HudAdapter().connect(loop, {
+      onRetry: () => restartWith("new"),
+      onNextWave: () => loop.emit({ type: "campaign:nextWave" }),
+      onContinue: () => restartWith("continue"),
+      onTitle: () => restartWith("title"),
+    }),
+  ];
 }
 
 /**
@@ -130,27 +187,19 @@ export class BattleScene extends Phaser.Scene {
       loadResult.checkpoint,
       fixtureSearch(),
     );
-    const restartWith = createRestart(this.scene, storage);
+    const resetState = trackWaveResetState(loop, start);
+    const restartWith = createRestart(
+      this.scene,
+      storage,
+      resetState.shouldConfirmWaveReset,
+    );
 
     this.addBackdrop();
     const disconnect = combineUnsubscribes([
       connectBattleProbe(loop, this.game.canvas),
       ...wireDomain(loop, start, loadResult, storage),
-      new KeyboardAdapter().connect(
-        loop,
-        () => restartWith("new"),
-        window,
-        start.initialStatus !== "playing",
-      ),
-      connectCombatAudio(loop),
-      connectNavigation(loop),
-      new GameRenderer().connect(loop, this),
-      new HudAdapter().connect(loop, {
-        onRetry: () => restartWith("new"),
-        onNextWave: () => loop.emit({ type: "campaign:nextWave" }),
-        onContinue: () => restartWith("continue"),
-        onTitle: () => restartWith("title"),
-      }),
+      resetState.unsub,
+      ...wireAdapters(loop, this, start, restartWith),
     ]);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);

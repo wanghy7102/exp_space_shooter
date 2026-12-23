@@ -161,6 +161,7 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
       survivalBonus: 300,
       flawlessBonus: 500,
       totalBonus: 800,
+      escapedCount: 0,
     });
     expect(pacifist.snapshot.score?.score).toBe(800);
 
@@ -211,7 +212,76 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
       survivalBonus: 200,
       flawlessBonus: 0,
       totalBonus: 450,
+      escapedCount: 0,
     });
+  });
+
+  it("refreshes combo timer on boss hits and disqualifies Flawless when enemies escape", () => {
+    // Escaped enemy disqualifies Flawless bonus even with zero damage taken.
+    const leaky = createTestWorld([{ tick: 10_000, kind: "straight", x: 100 }]);
+    leaky.loop.emit({ type: "enemy:escaped", enemyId: 501, kind: "straight" });
+    leaky.loop.emit({ type: "wave:cleared", waveNumber: 1, isBossWave: false });
+    expect(leaky.render().score?.lastBonuses).toEqual({
+      waveNumber: 1,
+      accuracyRatio: 0,
+      accuracyBonus: 0,
+      survivalBonus: 300,
+      flawlessBonus: 0,
+      totalBonus: 300,
+      escapedCount: 1,
+    });
+
+    // Boss hits refresh an active combo window so streaks survive boss encounters.
+    const bossFight = createTestWorld([
+      { tick: 10_000, kind: "straight", x: 100 },
+    ]);
+    bossFight.loop.emit({
+      type: "enemy:killed",
+      enemyId: 1,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    });
+    bossFight.stepTicks(1);
+    bossFight.loop.emit({
+      type: "enemy:killed",
+      enemyId: 2,
+      kind: "straight",
+      x: 100,
+      y: 100,
+    });
+    expect(bossFight.render().score?.comboMultiplier).toBe(2);
+
+    bossFight.loop.emit({
+      type: "boss:spawn",
+      bossId: 900,
+      waveNumber: 5,
+      spec: {
+        sector: 1,
+        name: "Iron Sentinel",
+        maxHp: 10,
+        spawnTick: 90,
+        patrolSpeedPxPerTick: 1.8,
+        attackCooldownTicks: 75,
+        telegraphTicks: 45,
+        shotSpeedPxPerTick: 3.1,
+        patterns: ["spread-3"],
+        verticalBobAmplitudePx: 0,
+      },
+    });
+    bossFight.stepTicks(scoringConfig.comboWindowTicks - 10);
+    expect(bossFight.render().score?.comboTimerTicks).toBe(10);
+
+    bossFight.loop.emit({
+      type: "collision:playerShotHitEnemy",
+      projectileId: 700,
+      enemyId: 900,
+      damage: 1,
+    });
+    expect(bossFight.render().score?.comboTimerTicks).toBe(
+      scoringConfig.comboWindowTicks,
+    );
+    expect(bossFight.snapshot.score?.comboMultiplier).toBe(2);
   });
 
   it("emits score:bonusesSettled, upgrade:granted, checkpoint:save, and checkpoint:saved strictly before run:ended", () => {

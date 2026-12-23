@@ -32,7 +32,7 @@ async function installCampaignDriver(page: Page): Promise<void> {
   });
 }
 
-/** Verify the sequence of visible results and native keyboard transitions. */
+/** Verify seamless non-boss progression and blocking boss-wave overlays via native keyboard. */
 async function playWaves(
   page: Page,
   first: number,
@@ -40,15 +40,27 @@ async function playWaves(
 ): Promise<void> {
   for (let wave = first; wave <= last; wave++) {
     await expect(page.getByTestId("wave-number")).toHaveText(`${wave} / 30`);
-    await page.clock.runFor(12_000);
-    await expect(page.getByTestId("run-status")).toHaveText(
-      wave === 30 ? "victory" : "wave-clear",
-    );
-    if (wave < last) {
-      await expect(page.getByTestId("next-wave-button")).toBeFocused();
-      await page.keyboard.press("Enter");
-      await page.clock.runFor(40);
+    if (wave === 30) {
+      await page.clock.runFor(12_000);
+      await expect(page.getByTestId("run-status")).toHaveText("victory");
+      continue;
     }
+    if (wave % 5 === 0) {
+      await page.clock.runFor(12_000);
+      await expect(page.getByTestId("run-status")).toHaveText("wave-clear");
+      if (wave < last) {
+        await expect(page.getByTestId("next-wave-button")).toBeFocused();
+        await page.keyboard.press("Enter");
+        await page.clock.runFor(40);
+      }
+      continue;
+    }
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(400);
+        return page.getByTestId("wave-number").textContent();
+      })
+      .toBe(`${wave + 1} / 30`);
   }
 }
 

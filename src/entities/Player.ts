@@ -1,5 +1,9 @@
 import { playerConfig, projectileConfig } from "../config";
-import { computePlayerStats, pickupConfig } from "../config/campaign";
+import {
+  computePlayerStats,
+  isBossWaveNumber,
+  pickupConfig,
+} from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -54,10 +58,9 @@ export class Player {
         this.moveY = 0;
         this.fireQueued = false;
       }),
-      loop.on("wave:start", () => {
-        // Clear held commands between waves while preserving lives, upgrades, and active pickups.
-        this.fireQueued = false;
-      }),
+      loop.on("wave:start", ({ waveNumber, seamless }) =>
+        this.handleWaveStart(waveNumber, seamless),
+      ),
       loop.on("upgrade:granted", ({ upgrades }) => {
         this.upgrades = [...upgrades];
       }),
@@ -67,6 +70,25 @@ export class Player {
       loop.on("player:hit", ({ source }) => this.applyHit(loop, source)),
       loop.on("render", () => this.emitSnapshot(loop)),
     ]);
+  }
+
+  /** Reset buffered shots on wave entry, keep seamless steering, and grant boss-entry Aegis shield. */
+  private handleWaveStart(waveNumber: number, seamless?: boolean): void {
+    this.fireQueued = false;
+    if (!seamless) {
+      this.moveX = 0;
+      this.moveY = 0;
+    }
+    const stats = computePlayerStats(
+      this.upgrades,
+      this.tempOverchargeTicks > 0,
+    );
+    if (isBossWaveNumber(waveNumber) && stats.hasBossEntryShield) {
+      this.tempShieldTicks = Math.max(
+        this.tempShieldTicks,
+        stats.shieldPickupDurationTicks,
+      );
+    }
   }
 
   /** Grant or refresh a temporary pickup effect duration. */
@@ -141,6 +163,7 @@ export class Player {
         vy: -stats.shotSpeedPxPerTick,
         damage: stats.shotDamage,
         halfWidth: stats.shotHalfWidth,
+        pierce: stats.piercingShots,
       });
     }
   }

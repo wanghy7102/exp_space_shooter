@@ -13,14 +13,15 @@ export interface RunStateOptions {
 
 /**
  * Own the current campaign wave and run status. Locks in `game-over` immediately
- * on `player:defeated` (beating simultaneous clears), defers `wave-clear` /
- * `victory` `run:ended` until `finalizeOutcome` so bonus, upgrade, and
- * checkpoint reactions always drain first, and never starts wave 31.
+ * on `player:defeated` (beating simultaneous clears). Defers boss `wave-clear`,
+ * `victory`, and seamless regular wave transitions until `finalizeOutcome` so
+ * bonus, upgrade, and checkpoint reactions always drain first, and never starts wave 31.
  */
 export class RunState {
   private status: RunStatus;
   private currentWave: number;
   private pendingOutcome: RunOutcome | undefined;
+  private pendingAutoAdvance = false;
 
   /** Create run state starting at the given wave and initial status. */
   constructor(options: RunStateOptions = {}) {
@@ -37,24 +38,52 @@ export class RunState {
       ),
       loop.on("player:defeated", () => {
         this.pendingOutcome = undefined;
+        this.pendingAutoAdvance = false;
         this.finish(loop, "game-over");
       }),
-      loop.on("wave:cleared", ({ waveNumber }) => {
+      loop.on("wave:cleared", ({ waveNumber, isBossWave }) => {
         if (this.status !== "playing") return;
-        this.pendingOutcome =
-          waveNumber >= campaignConfig.totalWaves ? "victory" : "wave-clear";
+        if (waveNumber >= campaignConfig.totalWaves) {
+          this.pendingOutcome = "victory";
+          return;
+        }
+        if (isBossWave) {
+          this.pendingOutcome = "wave-clear";
+          return;
+        }
+        this.pendingAutoAdvance = true;
       }),
-      loop.on("finalizeOutcome", () => {
-        if (!this.pendingOutcome) return;
-        const outcome = this.pendingOutcome;
-        this.pendingOutcome = undefined;
-        this.finish(loop, outcome);
-      }),
+      loop.on("finalizeOutcome", () => this.finalize(loop)),
       loop.on("campaign:nextWave", () => this.advanceWave(loop)),
       loop.on("render", () =>
         loop.emit({ type: "render:run", status: this.status }),
       ),
     ]);
+  }
+
+  /** Drain either a blocking outcome or a seamless non-boss wave transition. */
+  private finalize(loop: EventLoop<Events>): void {
+    if (this.pendingAutoAdvance) {
+      this.pendingAutoAdvance = false;
+      this.autoAdvanceWave(loop);
+      return;
+    }
+    if (!this.pendingOutcome) return;
+    const outcome = this.pendingOutcome;
+    this.pendingOutcome = undefined;
+    this.finish(loop, outcome);
+  }
+
+  /** Seamlessly advance to the next wave while keeping play uninterrupted. */
+  private autoAdvanceWave(loop: EventLoop<Events>): void {
+    if (this.status !== "playing") return;
+    if (this.currentWave >= campaignConfig.totalWaves) return;
+    this.currentWave += 1;
+    loop.emit({
+      type: "wave:start",
+      waveNumber: this.currentWave,
+      seamless: true,
+    });
   }
 
   /** Apply pause commands only to a live run and publish the resulting state. */
