@@ -14,3 +14,13 @@ Start at [BattleScene](../src/scenes/BattleScene.ts). The scene creates a fresh 
 After all ticks complete, `render` gathers immutable snapshots and `present` updates [GameRenderer](../src/rendering/GameRenderer.ts) (with [drawShapes.ts](../src/rendering/drawShapes.ts)) and [HudAdapter](../src/ui/HudAdapter.ts) (with [hudOverlays.ts](../src/ui/hudOverlays.ts) and [hudText.ts](../src/ui/hudText.ts)) atomically. [KeyboardAdapter](../src/input/KeyboardAdapter.ts) translates WASD/Arrow keys, non-repeating Space fire, blur key clearing, Retry keys (`R` / `Enter`), and native Space/Enter button activation.
 
 [EventLoop](../src/events/EventLoop.ts) drains synchronous FIFO reactions before each phase. On failure it discards both queues and rethrows; state changes are not rolled back, so recreate the session after a fatal error. Shared base tuning lives in [config.ts](../src/config.ts), campaign rules and provisional M2 tuning in [campaign.ts](../src/config/campaign.ts), wave/boss schedules in [sectors.ts](../src/config/sectors.ts), and event payloads in [types.ts](../src/events/types.ts).
+
+## Pause and navigation
+
+The browser adapter sends pause requests on Escape, window blur and tab
+hiding. RunState permits pause and resume only during a live run. The tick
+scheduler stops combat phases while paused, while snapshots continue updating
+the overlay. The input adapter and player discard held movement and queued
+fire at each pause transition. Audio follows run status and document
+visibility. Returning to the title disposes the current scene and reloads the
+checkpoint state.

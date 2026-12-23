@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { startCampaign } from "./navigation";
 
 test.use({ baseURL: "http://127.0.0.1:4174" });
 
@@ -312,6 +313,7 @@ test("M2b: hides Continue before wave 5 and recovers cleanly from corrupted loca
   }, storageKey);
 
   await page.goto("./");
+  await startCampaign(page);
   await expect(page.getByTestId("storage-notice")).toBeVisible();
   await expect(page.getByTestId("storage-notice")).toContainText(/corrupted/i);
   await expect(page.getByTestId("run-status")).toHaveText("playing");
@@ -380,7 +382,7 @@ test("M2c: defeating Boss 6 on Wave 30 grants final reward, saves completion, an
   // Reloading after completion must NOT start Wave 31 or show a broken Continue prompt.
   await page.goto("./");
   await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
-  await expect(page.getByTestId("run-status")).toHaveText("playing");
+  await expect(page.getByTestId("run-status")).toHaveText("title");
   await expect(page.getByTestId("continue-button")).toBeHidden();
   expect(errors).toEqual([]);
 });

@@ -5,6 +5,7 @@ test("production ignores campaign fixtures and honors the saved checkpoint", asy
 }) => {
   const fixtureUrl = "./?wave=30&lives=1&score=1250&upgrades=5&autostart=1";
   await page.goto(fixtureUrl);
+  await expect(page.getByTestId("run-status")).toHaveText("title");
   await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
   await expect(page.getByTestId("lives")).toHaveText("3");
   await expect(page.getByTestId("score")).toHaveText("0");

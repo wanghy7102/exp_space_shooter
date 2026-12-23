@@ -49,10 +49,13 @@ export class Player {
       loop.on("input:fire", () => {
         this.fireQueued = true;
       }),
-      loop.on("wave:start", () => {
-        // Clear held commands between waves while preserving lives, upgrades, and active pickups.
+      loop.on("run:pauseChanged", () => {
         this.moveX = 0;
         this.moveY = 0;
+        this.fireQueued = false;
+      }),
+      loop.on("wave:start", () => {
+        // Clear held commands between waves while preserving lives, upgrades, and active pickups.
         this.fireQueued = false;
       }),
       loop.on("upgrade:granted", ({ upgrades }) => {

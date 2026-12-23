@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { startCampaign } from "./navigation";
 
 test("loads original backdrop and gates combat audio behind input and mute", async ({
   page,
@@ -49,6 +50,7 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   const soundtrack = page.getByTestId("soundtrack");
   await expect(root).not.toHaveAttribute("data-oscillators");
   await expect(soundtrack).toHaveCount(0);
+  await startCampaign(page);
   await page.keyboard.press("Space");
   await expect(root).toHaveAttribute("data-oscillators", "1");
   await expect
@@ -70,6 +72,8 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
     Reflect.deleteProperty(document, "hidden");
     document.dispatchEvent(new Event("visibilitychange"));
   });
+  await expect(soundtrack).toHaveJSProperty("paused", true);
+  await page.keyboard.press("Escape");
   await expect(soundtrack).toHaveJSProperty("paused", false);
 
   await page.getByRole("button", { name: "Mute audio", exact: true }).focus();
@@ -85,6 +89,7 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   await page.reload();
   const unmute = page.getByRole("button", { name: "Unmute audio" });
   await expect(unmute).toBeVisible();
+  await startCampaign(page);
   await unmute.click();
   await expect
     .poll(() =>
@@ -113,6 +118,7 @@ test("damage plays a distinct cue and retry closes the old audio context", async
     };
   });
   await page.goto("./");
+  await startCampaign(page);
   await expect(page.locator("canvas")).toBeVisible();
   await page.keyboard.down("ArrowUp");
   await page.waitForTimeout(1400);

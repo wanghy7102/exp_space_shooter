@@ -16,3 +16,20 @@ The third unprotected hit ends play. [Continue](001-gameplay.md#approved-boss-ch
 | Game over or victory | Return to title         | Stop the session and release input and audio subscriptions.                                      |
 
 Use visible keyboard focus, explicit labels, arrow keys or Tab to move and Enter to select. Explain unavailable saves without trapping the player. Test each route in Chromium, including invalid saves and repeated pause cycles.
+
+## Implemented for M4
+
+A fresh launch opens the title. An unfinished save opens the checkpoint prompt.
+New Campaign asks for confirmation when the first new boss checkpoint could
+replace saved progress. Cancel leaves the existing save and prompt available.
+Return to Title is available while paused, after loss and after victory.
+
+Escape, the Pause button, window blur and tab hiding stop combat. The game
+stays paused after focus returns. Resume consumes fresh input only and sends
+keyboard focus back to the playfield. Movement commands and buffered shots
+clear on each pause transition. Combat timers, projectiles and enemies stay
+frozen while the HUD and audio controls remain usable.
+
+Reduce motion defaults to the OS preference. The in-game override persists
+when storage is available. Attack warnings and shields stay visible without
+expanding warnings or blinking hulls.

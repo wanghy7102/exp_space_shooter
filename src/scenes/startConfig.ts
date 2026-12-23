@@ -8,7 +8,7 @@ import type { CheckpointRecord, RunStatus } from "../events/types";
 import { canContinueCheckpoint } from "../game/CheckpointSystem";
 
 export interface SceneStartData {
-  readonly mode?: "new" | "continue";
+  readonly mode?: "new" | "continue" | "title";
 }
 
 export interface StartConfig {
@@ -79,27 +79,37 @@ export function resolveStartConfig(
   loaded: CheckpointRecord | null,
   search: string,
 ): StartConfig {
-  if (mode === "continue" && canContinueCheckpoint(loaded) && loaded) {
-    return fromCheckpoint(loaded, "playing");
-  }
-  if (mode === "new") {
-    return {
-      startWave: 1,
-      initialLives: playerConfig.initialLives,
-      initialScore: 0,
-      initialUpgrades: [],
-      initialStatus: "playing",
-    };
+  if (mode === "new" || mode === "title") {
+    return freshCampaign(mode === "title" ? "title" : "playing");
   }
   const fixture = readFixtureParams(search);
-  if (!fixture.hasFixture && canContinueCheckpoint(loaded) && loaded) {
-    return fromCheckpoint(loaded, "checkpoint-prompt");
+  if (
+    loaded &&
+    canContinueCheckpoint(loaded) &&
+    (mode === "continue" || !fixture.hasFixture)
+  ) {
+    return fromCheckpoint(
+      loaded,
+      mode === "continue" ? "playing" : "checkpoint-prompt",
+    );
   }
+  if (!fixture.hasFixture) return freshCampaign("title");
   return {
     startWave: fixture.startWave,
     initialLives: fixture.initialLives,
     initialScore: fixture.initialScore,
     initialUpgrades: fixture.initialUpgrades,
     initialStatus: "playing",
+  };
+}
+
+/** Return the initial loadout for a fresh title or campaign. */
+function freshCampaign(initialStatus: "title" | "playing"): StartConfig {
+  return {
+    startWave: 1,
+    initialLives: playerConfig.initialLives,
+    initialScore: 0,
+    initialUpgrades: [],
+    initialStatus,
   };
 }

@@ -6,7 +6,8 @@ export type { EnemyKind, PickupKind, UpgradeId };
 export type AxisInput = -1 | 0 | 1;
 export type ProjectileOwner = "player" | "enemy";
 export type RunOutcome = "wave-clear" | "game-over" | "victory";
-export type RunStatus = "playing" | RunOutcome | "checkpoint-prompt";
+export type RunStatus =
+  "playing" | "paused" | "title" | RunOutcome | "checkpoint-prompt";
 export type PlayerHitSource = "enemy" | "enemy-projectile";
 
 export interface ColliderBox {
@@ -263,6 +264,9 @@ export type Events = {
     type: "checkpoint:error";
     message: string;
   };
+  "run:pause": { type: "run:pause" };
+  "run:togglePause": { type: "run:togglePause" };
+  "run:pauseChanged": { type: "run:pauseChanged"; paused: boolean };
   "run:ended": { type: "run:ended"; outcome: RunOutcome };
 
   // Render snapshots emitted during `render` and drawn on `present`.

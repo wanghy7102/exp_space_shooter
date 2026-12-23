@@ -16,6 +16,10 @@ export function scheduleTicks(
   let active = initiallyActive;
 
   return combineUnsubscribes([
+    loop.on("run:pauseChanged", ({ paused }) => {
+      active = !paused;
+      if (paused) loop.clearPhases();
+    }),
     loop.on("run:ended", () => {
       active = false;
       // Drop remaining phases in this tick (for example, evaluateOutcome after a fatal hit).
