@@ -3,16 +3,29 @@ import {
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
-import type { ColliderBox, Events, ProjectileOwner } from "../events/types";
+import type {
+  ColliderBox,
+  Events,
+  PickupKind,
+  ProjectileOwner,
+} from "../events/types";
 
 interface EnemyCandidate {
   readonly enemyId: number;
   readonly box: ColliderBox;
+  readonly hp: number;
 }
 
 interface ProjectileCandidate {
   readonly projectileId: number;
   readonly owner: ProjectileOwner;
+  readonly box: ColliderBox;
+  readonly damage: number;
+}
+
+interface PickupCandidate {
+  readonly pickupId: number;
+  readonly kind: PickupKind;
   readonly box: ColliderBox;
 }
 
@@ -33,6 +46,7 @@ export class CollisionResolver {
   private readonly enemies: EnemyCandidate[] = [];
   private readonly playerProjectiles: ProjectileCandidate[] = [];
   private readonly enemyProjectiles: ProjectileCandidate[] = [];
+  private readonly pickups: PickupCandidate[] = [];
 
   /** Subscribe to collider collection and resolution phases. */
   connect(loop: EventLoop<Events>): Unsubscribe {
@@ -43,6 +57,9 @@ export class CollisionResolver {
       }),
       loop.on("collider:enemy", (candidate) => {
         this.enemies.push(candidate);
+      }),
+      loop.on("collider:pickup", (candidate) => {
+        this.pickups.push(candidate);
       }),
       loop.on("collider:projectile", (candidate) => {
         if (candidate.owner === "player") {
@@ -61,37 +78,53 @@ export class CollisionResolver {
     this.enemies.length = 0;
     this.playerProjectiles.length = 0;
     this.enemyProjectiles.length = 0;
+    this.pickups.length = 0;
   }
 
-  /** Resolve player shots before hazards so a destroyed enemy cannot also ram the player. */
+  /** Resolve player shots, then hazards, then pickup collection in deterministic order. */
   private resolve(loop: EventLoop<Events>): void {
-    const hitEnemies = this.resolvePlayerShots(loop);
-    this.resolvePlayerHazards(loop, hitEnemies);
+    const destroyedEnemies = this.resolvePlayerShots(loop);
+    this.resolvePlayerHazards(loop, destroyedEnemies);
+    this.resolvePlayerPickups(loop);
   }
 
-  /** Match each player shot to at most one living enemy and each enemy to at most one shot. */
+  /**
+   * Match each player shot to at most one living enemy.
+   * Multi-HP enemies (armored or bosses) continue taking shots until remaining HP hits zero.
+   */
   private resolvePlayerShots(loop: EventLoop<Events>): Set<number> {
-    const hitEnemies = new Set<number>();
+    const remainingHp = new Map<number, number>();
+    for (const enemy of this.enemies) {
+      remainingHp.set(enemy.enemyId, enemy.hp);
+    }
+    const destroyedEnemies = new Set<number>();
+
     for (const shot of this.playerProjectiles) {
       for (const enemy of this.enemies) {
-        if (hitEnemies.has(enemy.enemyId)) continue;
+        if (destroyedEnemies.has(enemy.enemyId)) continue;
         if (!boxesOverlap(shot.box, enemy.box)) continue;
-        hitEnemies.add(enemy.enemyId);
+        const hpAfterHit =
+          (remainingHp.get(enemy.enemyId) ?? enemy.hp) - shot.damage;
+        remainingHp.set(enemy.enemyId, hpAfterHit);
+        if (hpAfterHit <= 0) {
+          destroyedEnemies.add(enemy.enemyId);
+        }
         loop.emit({
           type: "collision:playerShotHitEnemy",
           projectileId: shot.projectileId,
           enemyId: enemy.enemyId,
+          damage: shot.damage,
         });
         break;
       }
     }
-    return hitEnemies;
+    return destroyedEnemies;
   }
 
   /** Emit hits for overlapping enemy projectiles and surviving enemies. */
   private resolvePlayerHazards(
     loop: EventLoop<Events>,
-    hitEnemies: ReadonlySet<number>,
+    destroyedEnemies: ReadonlySet<number>,
   ): void {
     const playerBox = this.playerBox;
     if (!playerBox) return;
@@ -107,9 +140,24 @@ export class CollisionResolver {
     }
 
     for (const enemy of this.enemies) {
-      if (hitEnemies.has(enemy.enemyId)) continue;
+      if (destroyedEnemies.has(enemy.enemyId)) continue;
       if (!boxesOverlap(enemy.box, playerBox)) continue;
       loop.emit({ type: "player:hit", source: "enemy" });
+    }
+  }
+
+  /** Collect every pickup overlapping the player's collider box. */
+  private resolvePlayerPickups(loop: EventLoop<Events>): void {
+    const playerBox = this.playerBox;
+    if (!playerBox) return;
+
+    for (const pickup of this.pickups) {
+      if (!boxesOverlap(pickup.box, playerBox)) continue;
+      loop.emit({
+        type: "collision:playerCollectedPickup",
+        pickupId: pickup.pickupId,
+        kind: pickup.kind,
+      });
     }
   }
 }

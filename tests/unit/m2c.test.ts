@@ -1,0 +1,232 @@
+import { describe, expect, it } from "vitest";
+import { enemyConfig, playerConfig } from "../../src/config";
+import {
+  campaignConfig,
+  computePlayerStats,
+  getWaveDefinition,
+  upgradeCatalog,
+} from "../../src/config/campaign";
+import { canContinueCheckpoint } from "../../src/game/CheckpointSystem";
+import {
+  CheckpointStorage,
+  checkpointStorageKey,
+  type StorageLike,
+} from "../../src/storage/CheckpointStorage";
+import { createTestWorld } from "../helpers/world";
+
+/** Create a simple in-memory storage fake for checkpoint persistence tests. */
+function createMemoryStorage() {
+  const data = new Map<string, string>();
+  const storage: StorageLike = {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => {
+      data.set(key, value);
+    },
+  };
+  return { storage, data };
+}
+
+/** Deterministically clear the currently active wave using the player's actual shot damage. */
+function clearCurrentWave(world: ReturnType<typeof createTestWorld>) {
+  let guard = 0;
+  while (world.snapshot.status === "playing" && guard < 900) {
+    guard += 1;
+    world.stepTicks(1);
+    const damage = world.snapshot.player?.shotDamage ?? 1;
+    for (const enemy of world.snapshot.enemies) {
+      world.loop.emit({
+        type: "collision:playerShotHitEnemy",
+        projectileId: guard * 100 + enemy.id,
+        enemyId: enemy.id,
+        damage,
+      });
+    }
+    const boss = world.snapshot.boss;
+    if (boss && boss.y > 0) {
+      world.loop.emit({
+        type: "collision:playerShotHitEnemy",
+        projectileId: guard * 100 + 99,
+        enemyId: boss.id,
+        damage,
+      });
+    }
+  }
+  world.render();
+  return guard;
+}
+
+describe("M2c 30-wave campaign, six bosses, completion save, and victory", () => {
+  it("defines exactly six boss waves across 30 escalating, in-bounds waves", () => {
+    const bossWaves: number[] = [];
+    const bossHps: number[] = [];
+
+    for (
+      let waveNumber = 1;
+      waveNumber <= campaignConfig.totalWaves;
+      waveNumber++
+    ) {
+      const wave = getWaveDefinition(waveNumber);
+      expect(wave.waveNumber).toBe(waveNumber);
+      expect(wave.sector).toBe(Math.ceil(waveNumber / 5));
+      expect(wave.enemies.length).toBeGreaterThan(0);
+
+      for (const entry of wave.enemies) {
+        expect(entry.x).toBeGreaterThanOrEqual(enemyConfig.minX);
+        expect(entry.x).toBeLessThanOrEqual(enemyConfig.maxX);
+        expect(entry.tick).toBeGreaterThan(0);
+      }
+
+      if (wave.boss) {
+        bossWaves.push(waveNumber);
+        bossHps.push(wave.boss.maxHp);
+      }
+    }
+
+    expect(bossWaves).toEqual([5, 10, 15, 20, 25, 30]);
+    for (let i = 1; i < bossHps.length; i++) {
+      expect(bossHps[i]).toBeGreaterThan(bossHps[i - 1] ?? 0);
+    }
+  });
+
+  it("completes all 30 waves, grants the final reward, saves completion, and blocks wave 31", () => {
+    const fake = createMemoryStorage();
+    const world = createTestWorld({ startWave: 1, storage: fake.storage });
+    const startedWaves: number[] = [1];
+    world.loop.on("wave:start", ({ waveNumber }) =>
+      startedWaves.push(waveNumber),
+    );
+
+    for (let expectedWave = 1; expectedWave <= 30; expectedWave++) {
+      expect(world.snapshot.wave?.waveNumber).toBe(expectedWave);
+      clearCurrentWave(world);
+      if (expectedWave < 30) {
+        expect(world.snapshot.status).toBe("wave-clear");
+        world.loop.emit({ type: "campaign:nextWave" });
+        world.render();
+      } else {
+        expect(world.snapshot.status).toBe("victory");
+      }
+    }
+
+    expect(startedWaves).toHaveLength(30);
+    expect(world.snapshot.player?.upgrades).toEqual(
+      upgradeCatalog.map((u) => u.id),
+    );
+    expect(world.snapshot.player?.upgrades).toContain("vanguard-emblem");
+
+    const saved = new CheckpointStorage(fake.storage).load().checkpoint;
+    expect(saved).toEqual({
+      version: 1,
+      completedBossWave: 30,
+      nextWave: null,
+      upgrades: upgradeCatalog.map((u) => u.id),
+      campaignCompleted: true,
+    });
+    expect(canContinueCheckpoint(saved)).toBe(false);
+    expect(world.snapshot.checkpoint?.canContinue).toBe(false);
+
+    // No path may advance past wave 30 into wave 31.
+    world.loop.emit({ type: "campaign:nextWave" });
+    world.loop.emit({ type: "campaign:nextWave" });
+    world.render();
+    expect(world.snapshot.wave?.waveNumber).toBe(30);
+    expect(world.snapshot.status).toBe("victory");
+  });
+
+  it("prioritizes fatal damage over simultaneous Wave 30 boss defeat without saving completion", () => {
+    const fake = createMemoryStorage();
+    const priorUpgrades = upgradeCatalog.slice(0, 5).map((u) => u.id);
+    const world = createTestWorld({
+      startWave: 30,
+      initialLives: 1,
+      initialUpgrades: priorUpgrades,
+      storage: fake.storage,
+    });
+    const granted: string[] = [];
+    world.loop.on("upgrade:granted", ({ upgradeId }) =>
+      granted.push(upgradeId),
+    );
+
+    // Let escorts spawn and clear them, then wait until Boss 6 enters the visible playfield.
+    for (let tick = 1; tick <= 160; tick++) {
+      world.stepTicks(1);
+      for (const enemy of world.snapshot.enemies) {
+        world.loop.emit({
+          type: "collision:playerShotHitEnemy",
+          projectileId: 100 + tick,
+          enemyId: enemy.id,
+          damage: enemy.hp,
+        });
+      }
+      if (world.snapshot.boss && world.snapshot.boss.y > 0) break;
+    }
+
+    const boss = world.snapshot.boss;
+    expect(boss).toBeDefined();
+    if (!boss) return;
+
+    // Place lethal shot on boss AND lethal enemy projectile on player on the same tick.
+    world.loop.emit({
+      type: "projectile:spawn",
+      owner: "player",
+      x: boss.x,
+      y: boss.y,
+      vx: 0,
+      vy: 0,
+      damage: boss.maxHp,
+    });
+    world.loop.emit({
+      type: "projectile:spawn",
+      owner: "enemy",
+      x: playerConfig.startX,
+      y: playerConfig.startY,
+      vx: 0,
+      vy: 0,
+    });
+
+    world.stepTicks(1);
+    expect(world.snapshot.status).toBe("game-over");
+    expect(granted).toEqual([]);
+    expect(fake.data.get(checkpointStorageKey)).toBeUndefined();
+  });
+
+  it("keeps sectors 2-6 clearable from their prior boss checkpoint using only permanent upgrades", () => {
+    for (let sector = 2; sector <= 6; sector++) {
+      const startWave = (sector - 1) * 5 + 1;
+      const endWave = sector * 5;
+      const earnedUpgrades = upgradeCatalog
+        .slice(0, sector - 1)
+        .map((u) => u.id);
+      const stats = computePlayerStats(earnedUpgrades, false);
+      const world = createTestWorld({
+        startWave,
+        initialLives: playerConfig.initialLives,
+        initialUpgrades: earnedUpgrades,
+      });
+
+      // Park at the far left edge so no falling pickup drops can be collected.
+      world.loop.emit({ type: "input:move", x: -1, y: 0 });
+      world.stepTicks(100);
+      world.loop.emit({ type: "input:move", x: 0, y: 0 });
+
+      // Verify each wave in the sector can be cleared without collecting temporary pickups.
+      for (let waveNumber = startWave; waveNumber <= endWave; waveNumber++) {
+        // Re-park at left edge after wave:start clears held input.
+        world.loop.emit({ type: "input:move", x: -1, y: 0 });
+        world.stepTicks(1);
+        world.loop.emit({ type: "input:move", x: 0, y: 0 });
+        const ticksToClear = clearCurrentWave(world);
+        expect(ticksToClear).toBeLessThan(900);
+        const expectedStatus = waveNumber === 30 ? "victory" : "wave-clear";
+        expect(world.snapshot.status).toBe(expectedStatus);
+        expect(world.snapshot.player?.tempShieldTicks).toBe(0);
+        expect(world.snapshot.player?.tempOverchargeTicks).toBe(0);
+        if (waveNumber < endWave) {
+          world.loop.emit({ type: "campaign:nextWave" });
+          world.render();
+        }
+      }
+      expect(stats.shotDamage).toBeGreaterThanOrEqual(2);
+    }
+  });
+});

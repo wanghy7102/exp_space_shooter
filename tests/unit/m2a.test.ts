@@ -1,0 +1,351 @@
+import { describe, expect, it } from "vitest";
+import { playerConfig, projectileConfig } from "../../src/config";
+import {
+  bossConfig,
+  getWaveDefinition,
+  pickupConfig,
+} from "../../src/config/campaign";
+import { EventLoop } from "../../src/events/EventLoop";
+import type { Events } from "../../src/events/types";
+import { KeyboardAdapter } from "../../src/input/KeyboardAdapter";
+import { createTestWorld } from "../helpers/world";
+
+/** Helper to fire a lethal-damage shot directly at the active boss. */
+function hitBoss(world: ReturnType<typeof createTestWorld>, damage = 1) {
+  const boss = world.snapshot.boss;
+  if (!boss) return false;
+  world.loop.emit({
+    type: "projectile:spawn",
+    owner: "player",
+    x: boss.x,
+    y: boss.y,
+    vx: 0,
+    vy: 0,
+    damage,
+  });
+  return true;
+}
+
+describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
+  it("does not clear a wave during a spawn gap and advances only once", () => {
+    const world = createTestWorld({ startWave: 2 });
+    const cleared: number[] = [];
+    const started: number[] = [];
+    world.loop.on("wave:cleared", ({ waveNumber }) => cleared.push(waveNumber));
+    world.loop.on("wave:start", ({ waveNumber }) => started.push(waveNumber));
+
+    // Wave 2 has an intentional gap between tick 110 and tick 200.
+    // Kill the first three spawns right away, then step into the empty gap at tick 160.
+    for (let tick = 1; tick <= 160; tick++) {
+      world.stepTicks(1);
+      for (const enemy of world.snapshot.enemies) {
+        world.loop.emit({
+          type: "collision:playerShotHitEnemy",
+          projectileId: 1000 + tick,
+          enemyId: enemy.id,
+          damage: enemy.hp,
+        });
+      }
+    }
+    expect(world.snapshot.enemies).toHaveLength(0);
+    expect(world.snapshot.status).toBe("playing");
+    expect(cleared).toEqual([]);
+
+    // Finish remaining spawns in wave 2.
+    for (let tick = 161; tick <= 420; tick++) {
+      world.stepTicks(1);
+      for (const enemy of world.snapshot.enemies) {
+        world.loop.emit({
+          type: "collision:playerShotHitEnemy",
+          projectileId: 2000 + tick,
+          enemyId: enemy.id,
+          damage: enemy.hp,
+        });
+      }
+      if (world.snapshot.status === "wave-clear") break;
+    }
+
+    expect(world.snapshot.status).toBe("wave-clear");
+    expect(cleared).toEqual([2]);
+
+    // Emitting campaign:nextWave twice must advance strictly once to wave 3.
+    world.loop.emit({ type: "campaign:nextWave" });
+    world.loop.emit({ type: "campaign:nextWave" });
+    world.render();
+    expect(started).toEqual([3]);
+    expect(world.snapshot.wave?.waveNumber).toBe(3);
+    expect(world.snapshot.status).toBe("playing");
+  });
+
+  it("handles pickup collection, shield absorption, missed pickups, refresh, and cross-wave expiry", () => {
+    const world = createTestWorld([{ tick: 10_000, kind: "straight", x: 100 }]);
+    const collected: string[] = [];
+    const missed: string[] = [];
+    const expired: string[] = [];
+    const absorbed: string[] = [];
+    world.loop.on("pickup:collected", ({ kind }) => collected.push(kind));
+    world.loop.on("pickup:missed", ({ kind }) => missed.push(kind));
+    world.loop.on("pickup:expired", ({ kind }) => expired.push(kind));
+    world.loop.on("player:shieldAbsorbed", ({ source }) =>
+      absorbed.push(source),
+    );
+
+    // Spawn a shield right on the player and collect it.
+    world.loop.emit({
+      type: "pickup:spawn",
+      kind: "shield",
+      x: playerConfig.startX,
+      y: playerConfig.startY,
+    });
+    world.stepTicks(1);
+    expect(collected).toEqual(["shield"]);
+    // Collection resolves after `move`, so the full duration remains until the next tick.
+    expect(world.snapshot.player?.tempShieldTicks).toBe(
+      pickupConfig.shieldDurationTicks,
+    );
+
+    // Refresh shield duration with a second shield pickup after stepping 100 ticks.
+    world.stepTicks(100);
+    world.loop.emit({
+      type: "pickup:spawn",
+      kind: "shield",
+      x: playerConfig.startX,
+      y: playerConfig.startY,
+    });
+    world.stepTicks(1);
+    expect(world.snapshot.player?.tempShieldTicks).toBe(
+      pickupConfig.shieldDurationTicks,
+    );
+
+    // Taking a hit consumes the temporary shield without losing a life.
+    world.loop.emit({ type: "player:hit", source: "enemy-projectile" });
+    expect(absorbed).toEqual(["enemy-projectile"]);
+    expect(expired).toEqual(["shield"]);
+    expect(world.render().player?.lives).toBe(3);
+
+    // Spawn an overcharge pickup off-lane so it falls past the bottom and is missed.
+    world.loop.emit({
+      type: "pickup:spawn",
+      kind: "overcharge",
+      x: 40,
+      y: playerConfig.maxY + 20,
+    });
+    world.stepTicks(60);
+    expect(missed).toEqual(["overcharge"]);
+
+    // Verify temporary overcharge persists across wave boundary and then expires cleanly.
+    const crossWaveWorld = createTestWorld({
+      customWave: {
+        waveNumber: 1,
+        sector: 1,
+        enemies: [{ tick: 1, kind: "straight", x: playerConfig.startX }],
+        boss: null,
+      },
+    });
+    const crossExpired: string[] = [];
+    crossWaveWorld.loop.on("pickup:expired", ({ kind }) =>
+      crossExpired.push(kind),
+    );
+    crossWaveWorld.loop.emit({
+      type: "pickup:spawn",
+      kind: "overcharge",
+      x: playerConfig.startX,
+      y: playerConfig.startY,
+    });
+    crossWaveWorld.stepTicks(1);
+    expect(crossWaveWorld.snapshot.player?.shotDamage).toBe(2);
+
+    // Clear wave 1 while overcharge is active.
+    const enemy = crossWaveWorld.snapshot.enemies[0];
+    expect(enemy).toBeDefined();
+    if (!enemy) return;
+    crossWaveWorld.loop.emit({
+      type: "collision:playerShotHitEnemy",
+      projectileId: 500,
+      enemyId: enemy.id,
+      damage: 2,
+    });
+    crossWaveWorld.stepTicks(1);
+    expect(crossWaveWorld.snapshot.status).toBe("wave-clear");
+
+    // Advance into wave 2; overcharge remains active until its timer reaches 0.
+    crossWaveWorld.loop.emit({ type: "campaign:nextWave" });
+    crossWaveWorld.stepTicks(1);
+    expect(crossWaveWorld.snapshot.wave?.waveNumber).toBe(2);
+    expect(crossWaveWorld.snapshot.player?.tempOverchargeTicks).toBeGreaterThan(
+      0,
+    );
+    expect(crossWaveWorld.snapshot.player?.shotDamage).toBe(2);
+
+    // Expire overcharge while upgraded or normal.
+    crossWaveWorld.stepTicks(pickupConfig.overchargeDurationTicks);
+    expect(crossExpired).toEqual(["overcharge"]);
+    expect(crossWaveWorld.snapshot.player?.shotDamage).toBe(1);
+  });
+
+  it("telegraphs Boss 1 attacks, blocks duplicate lethal hits, upgrades damage in Wave 6, and expires pickups while upgraded", () => {
+    const world = createTestWorld({ startWave: 5 });
+    const bossDefeats: number[] = [];
+    const upgradesGranted: string[] = [];
+    const pickupExpired: string[] = [];
+    world.loop.on("boss:defeated", ({ bossId }) => bossDefeats.push(bossId));
+    world.loop.on("upgrade:granted", ({ upgradeId }) =>
+      upgradesGranted.push(upgradeId),
+    );
+    world.loop.on("pickup:expired", ({ kind }) => pickupExpired.push(kind));
+
+    // Step until escort enemies spawn and clear them, let boss enter and telegraph.
+    let sawTelegraph = false;
+    let sawBossShots = false;
+    world.loop.on("projectile:spawn", ({ owner }) => {
+      if (owner === "enemy") sawBossShots = true;
+    });
+
+    for (let tick = 1; tick <= 320; tick++) {
+      world.stepTicks(1);
+      for (const enemy of world.snapshot.enemies) {
+        world.loop.emit({
+          type: "collision:playerShotHitEnemy",
+          projectileId: 100 + tick,
+          enemyId: enemy.id,
+          damage: enemy.hp,
+        });
+      }
+      if (world.snapshot.boss?.telegraphing) {
+        sawTelegraph = true;
+      }
+      if (sawTelegraph && sawBossShots) break;
+    }
+
+    expect(sawTelegraph).toBe(true);
+    expect(sawBossShots).toBe(true);
+    const boss = world.snapshot.boss;
+    expect(boss).toBeDefined();
+    expect(boss?.name).toBe("Iron Sentinel");
+    expect(boss?.hp).toBe(boss?.maxHp);
+    expect(boss?.y).toBeGreaterThanOrEqual(bossConfig.patrolY);
+
+    // Send two lethal hits on the same tick -> strictly one boss defeat and one upgrade.
+    const bossId = boss?.id ?? 0;
+    hitBoss(world, boss?.maxHp ?? 10);
+    world.loop.emit({
+      type: "collision:playerShotHitEnemy",
+      projectileId: 9991,
+      enemyId: bossId,
+      damage: 10,
+    });
+    world.loop.emit({
+      type: "collision:playerShotHitEnemy",
+      projectileId: 9992,
+      enemyId: bossId,
+      damage: 10,
+    });
+    world.stepTicks(1);
+
+    expect(bossDefeats).toHaveLength(1);
+    expect(upgradesGranted).toEqual(["plasma-core-1"]);
+    expect(world.snapshot.status).toBe("wave-clear");
+    expect(world.snapshot.player?.upgrades).toEqual(["plasma-core-1"]);
+    expect(world.snapshot.player?.shotDamage).toBe(2);
+
+    // Advance to wave 6: armored enemies have 2 HP, so plasma-core-1 destroys them in 1 shot.
+    world.loop.emit({ type: "campaign:nextWave" });
+    world.stepTicks(35);
+    expect(world.snapshot.wave?.waveNumber).toBe(6);
+    const wave6Def = getWaveDefinition(6);
+    expect(wave6Def.enemies[0]?.hp).toBe(2);
+    const armored = world.snapshot.enemies[0];
+    expect(armored?.hp).toBe(2);
+    expect(armored?.maxHp).toBe(2);
+
+    // Collect overcharge while upgraded (damage becomes 3), then let it expire back to permanent damage 2.
+    world.loop.emit({
+      type: "pickup:spawn",
+      kind: "overcharge",
+      x: playerConfig.startX,
+      y: playerConfig.startY,
+    });
+    world.stepTicks(1);
+    expect(world.snapshot.player?.shotDamage).toBe(3);
+
+    world.stepTicks(pickupConfig.overchargeDurationTicks);
+    expect(pickupExpired).toEqual(["overcharge"]);
+    expect(world.snapshot.player?.shotDamage).toBe(2);
+    expect(world.snapshot.player?.upgrades).toEqual(["plasma-core-1"]);
+
+    // Verify upgraded shot still destroys a 2-HP enemy in a single collision.
+    const target = world.snapshot.enemies[0];
+    if (target) {
+      const beforeId = target.id;
+      world.loop.emit({
+        type: "projectile:spawn",
+        owner: "player",
+        x: target.x,
+        y: target.y,
+        vx: 0,
+        vy: 0,
+        damage: world.snapshot.player?.shotDamage ?? 2,
+      });
+      world.stepTicks(1);
+      expect(
+        world.snapshot.enemies.some((enemy) => enemy.id === beforeId),
+      ).toBe(false);
+    }
+  });
+
+  it("keeps upgraded manual fire strictly one shot per Space press even while held", () => {
+    const world = createTestWorld({
+      startWave: 6,
+      initialUpgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
+    });
+    const fakeTarget = new EventTarget();
+    const stopKb = new KeyboardAdapter().connect(
+      world.loop,
+      () => undefined,
+      fakeTarget as unknown as Window,
+    );
+
+    let firedShots = 0;
+    world.loop.on("projectile:spawn", ({ owner, vx, damage }) => {
+      if (owner === "player") {
+        firedShots += 1;
+        expect(vx).toBe(0);
+        expect(damage).toBe(3);
+      }
+    });
+
+    const press = (code: string, type: "keydown" | "keyup", repeat = false) => {
+      const event = Object.assign(new Event(type), {
+        code,
+        repeat,
+        preventDefault: () => undefined,
+      });
+      fakeTarget.dispatchEvent(event);
+    };
+
+    press("Space", "keydown", false);
+    press("Space", "keydown", true);
+    press("Space", "keydown", true);
+    world.stepTicks(30);
+    expect(firedShots).toBe(1);
+
+    press("Space", "keyup");
+    press("Space", "keydown", false);
+    world.stepTicks(5);
+    expect(firedShots).toBe(2);
+    expect(projectileConfig.player.speedPxPerTick).toBe(9);
+    stopKb();
+  });
+
+  it("schedules waves 1 through 5 with a single boss on wave 5", () => {
+    for (let wave = 1; wave <= 4; wave++) {
+      const def = getWaveDefinition(wave);
+      expect(def.boss).toBeNull();
+      expect(def.enemies.length).toBeGreaterThanOrEqual(6);
+    }
+    const wave5 = getWaveDefinition(5);
+    expect(wave5.boss).not.toBeNull();
+    expect(wave5.boss?.name).toBe("Iron Sentinel");
+    expect(new EventLoop<Events>()).toBeDefined();
+  });
+});

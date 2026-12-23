@@ -17,6 +17,7 @@ interface ProjectileRecord {
   readonly halfHeight: number;
   readonly vx: number;
   readonly vy: number;
+  readonly damage: number;
   x: number;
   y: number;
 }
@@ -39,21 +40,25 @@ export class ProjectilePool {
   private readonly projectiles = new Map<number, ProjectileRecord>();
   private nextId = 1;
 
-  /** Subscribe to spawn, move, collision, consumption, and render events. */
+  /** Subscribe to spawn, move, collision, consumption, wave start, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("projectile:spawn", ({ owner, x, y, vx, vy }) => {
-        const bounds = projectileConfig[owner];
+      loop.on("wave:start", () => {
+        this.projectiles.clear();
+      }),
+      loop.on("projectile:spawn", (event) => {
+        const bounds = projectileConfig[event.owner];
         const id = this.nextId;
         this.nextId += 1;
         this.projectiles.set(id, {
           id,
-          owner,
-          x,
-          y,
-          vx,
-          vy,
-          halfWidth: bounds.halfWidth,
+          owner: event.owner,
+          x: event.x,
+          y: event.y,
+          vx: event.vx,
+          vy: event.vy,
+          damage: Math.max(1, event.damage ?? 1),
+          halfWidth: event.halfWidth ?? bounds.halfWidth,
           halfHeight: bounds.halfHeight,
         });
       }),
@@ -85,13 +90,14 @@ export class ProjectilePool {
     }
   }
 
-  /** Emit collision boxes for all active projectiles. */
+  /** Emit collision boxes and damage values for all active projectiles. */
   private emitColliders(loop: EventLoop<Events>): void {
     for (const shot of this.projectiles.values()) {
       loop.emit({
         type: "collider:projectile",
         projectileId: shot.id,
         owner: shot.owner,
+        damage: shot.damage,
         box: {
           x: shot.x,
           y: shot.y,
@@ -111,6 +117,8 @@ export class ProjectilePool {
         owner: shot.owner,
         x: shot.x,
         y: shot.y,
+        damage: shot.damage,
+        halfWidth: shot.halfWidth,
       });
     }
     return snapshots;

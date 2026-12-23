@@ -74,7 +74,7 @@ function isButtonTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Route retry keys (`R` and non-button `Enter`) once a run has ended. */
+/** Route retry keys (`R` and non-button `Enter`) once a run or wave has ended. */
 function handleEndedKeyDown(event: KeyboardEvent, onRetry: () => void): void {
   if (event.code === "KeyR") {
     onRetry();
@@ -94,14 +94,14 @@ function syncAxes(loop: EventLoop<Events>, state: KeyboardState): void {
   loop.emit({ type: "input:move", x: next.x, y: next.y });
 }
 
-/** Handle a non-repeating keydown during active play or end-of-run state. */
+/** Handle a non-repeating keydown during active play or end-of-wave/run state. */
 function processKeyDown(
   event: KeyboardEvent,
   loop: EventLoop<Events>,
   state: KeyboardState,
   onRetry: () => void,
 ): void {
-  // Let the focused Retry button handle Space with its native click behavior.
+  // Let the focused overlay button (Retry / Next Wave / Continue) handle Space natively.
   if (state.runEnded && event.code === "Space" && isButtonTarget(event.target))
     return;
   if (preventedCodes.has(event.code)) event.preventDefault();
@@ -124,9 +124,49 @@ function processKeyDown(
   }
 }
 
+/** Attach window keyboard and blur listeners using the supplied keyboard state. */
+function attachWindowListeners(
+  target: Window,
+  loop: EventLoop<Events>,
+  state: KeyboardState,
+  onRetry: () => void,
+): Unsubscribe {
+  const clearHeldInputs = (): void => {
+    state.heldCodes.clear();
+    state.fireHeld = false;
+    syncAxes(loop, state);
+  };
+  const onKeyDown = (event: KeyboardEvent): void =>
+    processKeyDown(event, loop, state, onRetry);
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (event.code === "Space") {
+      state.fireHeld = false;
+    } else if (state.heldCodes.delete(event.code)) {
+      syncAxes(loop, state);
+    }
+  };
+
+  target.addEventListener("keydown", onKeyDown);
+  target.addEventListener("keyup", onKeyUp);
+  target.addEventListener("blur", clearHeldInputs);
+  return combineUnsubscribes([
+    loop.on("run:ended", () => {
+      state.runEnded = true;
+      clearHeldInputs();
+    }),
+    loop.on("wave:start", () => {
+      state.runEnded = false;
+      clearHeldInputs();
+    }),
+    () => target.removeEventListener("keydown", onKeyDown),
+    () => target.removeEventListener("keyup", onKeyUp),
+    () => target.removeEventListener("blur", clearHeldInputs),
+  ]);
+}
+
 /**
  * Translate keyboard input into `input:move` and non-repeating `input:fire`
- * events, clear held keys on focus loss or run end, and route retry keys.
+ * events, clear held keys on focus loss or wave/run transitions, and route retry keys.
  */
 export class KeyboardAdapter {
   /** Attach window keyboard and blur listeners and return a full cleanup handle. */
@@ -134,43 +174,15 @@ export class KeyboardAdapter {
     loop: EventLoop<Events>,
     onRetry: () => void,
     target: Window = window,
+    initiallyEnded = false,
   ): Unsubscribe {
     const state: KeyboardState = {
       heldCodes: new Set<string>(),
       fireHeld: false,
-      runEnded: false,
+      runEnded: initiallyEnded,
       lastX: 0,
       lastY: 0,
     };
-    const clearHeldInputs = (): void => {
-      state.heldCodes.clear();
-      state.fireHeld = false;
-      syncAxes(loop, state);
-    };
-    const onKeyDown = (event: KeyboardEvent): void =>
-      processKeyDown(event, loop, state, onRetry);
-    const onKeyUp = (event: KeyboardEvent): void => {
-      if (event.code === "Space") {
-        state.fireHeld = false;
-      } else if (state.heldCodes.delete(event.code)) {
-        syncAxes(loop, state);
-      }
-    };
-
-    target.addEventListener("keydown", onKeyDown);
-    target.addEventListener("keyup", onKeyUp);
-    target.addEventListener("blur", clearHeldInputs);
-
-    const stopRunEnded = loop.on("run:ended", () => {
-      state.runEnded = true;
-      clearHeldInputs();
-    });
-
-    return combineUnsubscribes([
-      stopRunEnded,
-      () => target.removeEventListener("keydown", onKeyDown),
-      () => target.removeEventListener("keyup", onKeyUp),
-      () => target.removeEventListener("blur", clearHeldInputs),
-    ]);
+    return attachWindowListeners(target, loop, state, onRetry);
   }
 }

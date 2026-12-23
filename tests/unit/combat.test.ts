@@ -43,6 +43,7 @@ describe("Combat resolution, wave clear, priority, and teardown", () => {
       type: "collision:playerShotHitEnemy",
       projectileId: 999,
       enemyId: enemy.id,
+      damage: 1,
     });
     expect(killed).toHaveLength(1);
     expect(world.snapshot.status).toBe("wave-clear");

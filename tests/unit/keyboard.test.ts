@@ -127,4 +127,38 @@ describe("KeyboardAdapter", () => {
     ]);
     expect(retries).toBe(2);
   });
+
+  it("supports initiallyEnded startup, lets Space activate focused buttons, and resumes on wave:start", () => {
+    const loop = new EventLoop<Events>();
+    const fake = createFakeWindow();
+    let retries = 0;
+    let fires = 0;
+    loop.on("input:fire", () => {
+      fires += 1;
+    });
+
+    const stop = new KeyboardAdapter().connect(
+      loop,
+      () => {
+        retries += 1;
+      },
+      fake.window,
+      true,
+    );
+
+    // Focused button Space must not be prevented or emit fire/retry directly.
+    expect(fake.keyDown("Space", false, { tagName: "BUTTON" })).toBe(false);
+    expect(fires).toBe(0);
+    expect(retries).toBe(0);
+
+    // Unfocused Space while ended must not fire.
+    fake.keyDown("Space");
+    expect(fires).toBe(0);
+
+    // Entering the next wave clears runEnded and enables fresh Space fire.
+    loop.emit({ type: "wave:start", waveNumber: 2 });
+    fake.keyDown("Space");
+    expect(fires).toBe(1);
+    stop();
+  });
 });

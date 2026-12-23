@@ -1,6 +1,6 @@
 # Space Shooter
 
-M1 implements the first playable Wave 1 vertical arcade slice with WASD/arrow steering, manual Space fire, three enemy types, three lives with brief invulnerability, wave clear, game over, and retry.
+M2 implements the full 30-wave vertical arcade campaign with six escalating sectors and boss battles every fifth wave, temporary shield/overcharge pickups, permanent boss upgrades, kill/combo/performance scoring, versioned boss checkpoints with continue recovery, and victory without wave 31 (preserving M1 controls and Space-to-Retry).
 
 Use Node 24 and npm. Run `npm ci`, `npx playwright install chromium`, then `npm run dev`. Open the local URL printed by Vite. Run `npm run check` for formatting, lint, types, unit tests, build and Chromium. Preview tests use port 4173.
 

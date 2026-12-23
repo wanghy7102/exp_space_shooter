@@ -1,3 +1,4 @@
+import { campaignConfig } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -5,29 +6,67 @@ import {
 } from "../events/EventLoop";
 import type { Events, RunOutcome, RunStatus } from "../events/types";
 
+export interface RunStateOptions {
+  readonly initialWave?: number;
+  readonly initialStatus?: RunStatus;
+}
+
 /**
- * Own the terminal outcome of a run so only the first outcome (`game-over` or
- * `wave-clear`) takes effect. Because `player:defeated` drains during
- * `resolveCollisions` before `evaluateOutcome`, fatal hits beat simultaneous clears.
+ * Own the current campaign wave and run status. Locks in `game-over` immediately
+ * on `player:defeated` (beating simultaneous clears), defers `wave-clear` /
+ * `victory` `run:ended` until `finalizeOutcome` so bonus, upgrade, and
+ * checkpoint reactions always drain first, and never starts wave 31.
  */
 export class RunState {
-  private status: RunStatus = "playing";
+  private status: RunStatus;
+  private currentWave: number;
+  private pendingOutcome: RunOutcome | undefined;
 
-  /** Subscribe to defeat, wave clear, and render events. */
+  /** Create run state starting at the given wave and initial status. */
+  constructor(options: RunStateOptions = {}) {
+    this.currentWave = options.initialWave ?? 1;
+    this.status = options.initialStatus ?? "playing";
+  }
+
+  /** Subscribe to defeat, wave clear, outcome finalization, advance, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("player:defeated", () => this.finish(loop, "game-over")),
-      loop.on("wave:cleared", () => this.finish(loop, "wave-clear")),
+      loop.on("player:defeated", () => {
+        this.pendingOutcome = undefined;
+        this.finish(loop, "game-over");
+      }),
+      loop.on("wave:cleared", ({ waveNumber }) => {
+        if (this.status !== "playing") return;
+        this.pendingOutcome =
+          waveNumber >= campaignConfig.totalWaves ? "victory" : "wave-clear";
+      }),
+      loop.on("finalizeOutcome", () => {
+        if (!this.pendingOutcome) return;
+        const outcome = this.pendingOutcome;
+        this.pendingOutcome = undefined;
+        this.finish(loop, outcome);
+      }),
+      loop.on("campaign:nextWave", () => this.advanceWave(loop)),
       loop.on("render", () =>
         loop.emit({ type: "render:run", status: this.status }),
       ),
     ]);
   }
 
-  /** Lock in the first run outcome and broadcast `run:ended`. */
+  /** Lock in the first outcome for the active wave and broadcast `run:ended`. */
   private finish(loop: EventLoop<Events>, outcome: RunOutcome): void {
     if (this.status !== "playing") return;
     this.status = outcome;
     loop.emit({ type: "run:ended", outcome });
+  }
+
+  /** Advance to the next wave strictly once from `wave-clear` and never past wave 30. */
+  private advanceWave(loop: EventLoop<Events>): void {
+    if (this.status !== "wave-clear") return;
+    if (this.currentWave >= campaignConfig.totalWaves) return;
+    this.currentWave += 1;
+    this.status = "playing";
+    this.pendingOutcome = undefined;
+    loop.emit({ type: "wave:start", waveNumber: this.currentWave });
   }
 }
