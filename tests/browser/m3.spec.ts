@@ -18,9 +18,32 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   const backdrop = page.waitForResponse(
     (response) => /deep-space[^/]*\.jpg$/.test(response.url()) && response.ok(),
   );
+  const shipArtwork = [
+    "player",
+    "straight",
+    "zigzag",
+    "shooter",
+    "boss-1",
+    "boss-2",
+    "boss-3",
+    "boss-4",
+    "boss-5",
+    "boss-6",
+  ].map((name) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname
+          .split("/")
+          .at(-1)
+          ?.startsWith(name + "-") === true &&
+        response.url().endsWith(".png") &&
+        response.ok(),
+    ),
+  );
   await page.goto("./");
-  await backdrop;
+  await Promise.all([backdrop, ...shipArtwork]);
   await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.locator("canvas")).not.toHaveAttribute("data-battle-probe");
 
   const root = page.locator("html");
   const soundtrack = page.getByTestId("soundtrack");
@@ -115,4 +138,40 @@ test("damage plays a distinct cue and retry closes the old audio context", async
       soundtrack.evaluate((track: HTMLAudioElement) => track.currentTime),
     )
     .toBeGreaterThan(0.1);
+});
+
+test("scales the playfield to desktop height and fits a narrow window", async ({
+  page,
+}) => {
+  const canvas = page.locator("canvas");
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto("./");
+  await expect(canvas).toBeVisible();
+  await expect
+    .poll(async () => (await canvas.boundingBox())?.height)
+    .toBeGreaterThan(740);
+  const desktop = await canvas.boundingBox();
+  expect(desktop?.width ?? 0).toBeGreaterThan(550);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () => (await canvas.boundingBox())?.width)
+    .toBeLessThanOrEqual(390);
+  const narrow = await canvas.boundingBox();
+  expect(narrow?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((narrow?.x ?? 390) + (narrow?.width ?? 1)).toBeLessThanOrEqual(390);
+  expect((narrow?.width ?? 0) / (narrow?.height ?? 1)).toBeCloseTo(0.75, 2);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.getByTestId("boss-hud").evaluate((hud) => {
+    hud.removeAttribute("hidden");
+  });
+  await expect
+    .poll(async () => {
+      const box = await canvas.boundingBox();
+      return box ? box.y + box.height : Infinity;
+    })
+    .toBeLessThanOrEqual(390);
+  const landscape = await canvas.boundingBox();
+  expect(landscape?.height ?? 0).toBeGreaterThan(350);
 });

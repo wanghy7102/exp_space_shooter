@@ -197,37 +197,26 @@ test("fires once per Space press and clears held keys on blur", async ({
   expect(errors).toEqual([]);
 });
 
-/**
- * Sweep smoothly across the lower playfield while firing manually so aimed
- * shooter projectiles miss and enemies are cleared or pass offscreen.
- */
+/** Shoot down the two fixed gunner lanes, then let surviving enemies leave. */
 async function dodgeAndClearWave(
   page: Page,
   status: ReturnType<Page["getByTestId"]>,
 ) {
   await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
-  const segments = [
-    { key: "ArrowLeft", ticks: 6 },
-    { key: "ArrowRight", ticks: 10 },
-    { key: "ArrowLeft", ticks: 10 },
-    { key: "ArrowRight", ticks: 10 },
-  ] as const;
-  let totalSteps = 0;
-  for (let round = 0; round < 3 && totalSteps < 90; round++) {
-    for (const segment of segments) {
-      if ((await status.textContent()) !== "playing") return;
-      await page.keyboard.down(segment.key);
-      for (let i = 0; i < segment.ticks; i++) {
-        if ((await status.textContent()) !== "playing") {
-          await page.keyboard.up(segment.key);
-          return;
-        }
-        if (i % 2 === 0) await page.keyboard.press("Space");
-        await page.waitForTimeout(160);
-        totalSteps += 1;
-      }
-      await page.keyboard.up(segment.key);
-    }
+  // The first gunner spawns at x=240. Start shooting before it enters.
+  await page.waitForTimeout(1750);
+  for (let tap = 0; tap < 7; tap++) {
+    if ((await status.textContent()) !== "playing") return;
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(220);
+  }
+
+  // Move into the second gunner's x=120 lane before its first aimed shot.
+  await holdKey(page, "ArrowLeft", 500);
+  for (let tap = 0; tap < 10; tap++) {
+    if ((await status.textContent()) !== "playing") return;
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(200);
   }
 }
 

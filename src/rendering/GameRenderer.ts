@@ -14,15 +14,15 @@ import type {
   ProjectileSnapshot,
 } from "../events/types";
 import {
-  drawBossShape,
-  drawEnemyShape,
+  drawArmorPips,
+  drawBossWarning,
   drawPickupShape,
   drawProjectileShape,
 } from "./drawShapes";
+import { ShipSprites } from "./ShipSprites";
 
 const explosionTicks = 24;
 const playerHullColor = 0x72ebd9;
-const playerCoreColor = 0xe8fffb;
 const shieldBlinkPeriodTicks = 6;
 const shieldBlinkHalfPeriod = shieldBlinkPeriodTicks / 2;
 const shieldRingRadius = playerConfig.halfWidth + 7;
@@ -50,10 +50,11 @@ export class GameRenderer {
   private projectiles: readonly ProjectileSnapshot[] = [];
 
   /** Subscribe to render snapshots and repaint atomically on `present`. */
-  connect(
-    loop: EventLoop<Events>,
-    graphics: Phaser.GameObjects.Graphics,
-  ): Unsubscribe {
+  connect(loop: EventLoop<Events>, scene: Phaser.Scene): Unsubscribe {
+    const effects = scene.add.graphics();
+    const ships = new ShipSprites(scene);
+    // Later enemy allocations stay beneath the combat indicators.
+    const graphics = scene.add.graphics().setDepth(1);
     return combineUnsubscribes([
       loop.on("enemy:killed", ({ x, y, isBoss }) => {
         this.explosions.push({ x, y, radius: isBoss ? 54 : 21, age: 0 });
@@ -77,20 +78,32 @@ export class GameRenderer {
       loop.on("render:projectiles", ({ projectiles }) => {
         this.projectiles = projectiles;
       }),
-      loop.on("present", () => this.drawFrame(graphics)),
+      loop.on("present", () => this.drawFrame(effects, graphics, ships)),
     ]);
   }
 
   /** Repaint the entire playfield for the current frame. */
-  private drawFrame(graphics: Phaser.GameObjects.Graphics): void {
+  private drawFrame(
+    effects: Phaser.GameObjects.Graphics,
+    graphics: Phaser.GameObjects.Graphics,
+    ships: ShipSprites,
+  ): void {
+    effects.clear();
     graphics.clear();
-    this.drawExplosions(graphics);
-    if (this.boss) drawBossShape(graphics, this.boss);
-    for (const enemy of this.enemies) drawEnemyShape(graphics, enemy);
+    this.drawExplosions(effects);
+    ships.showBoss(this.boss);
+    ships.showEnemies(this.enemies);
+    ships.showPlayer(this.player, this.playerOpacity());
+    if (this.boss)
+      drawBossWarning(graphics, this.boss, this.reducedMotion.matches);
+    for (const enemy of this.enemies) {
+      if (enemy.maxHp > 1) drawArmorPips(graphics, enemy);
+    }
     for (const pickup of this.pickups) drawPickupShape(graphics, pickup);
     for (const shot of this.projectiles) drawProjectileShape(graphics, shot);
     if (this.player && this.player.lives > 0) {
-      this.drawPlayer(graphics, this.player);
+      this.drawNavigationLights(graphics, this.player);
+      this.drawPlayerAuras(graphics, this.player);
     }
   }
 
@@ -126,71 +139,40 @@ export class GameRenderer {
     }
   }
 
-  /** Draw the cyan delta player fighter and optional shield/overcharge rings. */
-  private drawPlayer(
-    graphics: Phaser.GameObjects.Graphics,
-    player: PlayerSnapshot,
-  ): void {
-    const hw = playerConfig.halfWidth;
-    const protectedNow = player.invulnerabilityTicks > 0;
-    const alpha =
-      protectedNow &&
-      !this.reducedMotion.matches &&
-      player.invulnerabilityTicks % shieldBlinkPeriodTicks >=
-        shieldBlinkHalfPeriod
-        ? 0.55
-        : 1;
-
-    this.drawPlayerHull(graphics, player, alpha);
-    this.drawPlayerAuras(graphics, player, hw, protectedNow);
+  /** Lower hull opacity during alternate shield frames unless motion is reduced. */
+  private playerOpacity(): number {
+    const ticks = this.player?.invulnerabilityTicks ?? 0;
+    return !this.reducedMotion.matches &&
+      ticks % shieldBlinkPeriodTicks >= shieldBlinkHalfPeriod
+      ? 0.72
+      : 1;
   }
 
-  /** Paint the fighter silhouette and inset armor using the collision dimensions. */
-  private drawPlayerHull(
+  /** Mark the fighter's wings, nose and tail with small cyan running lights. */
+  private drawNavigationLights(
     graphics: Phaser.GameObjects.Graphics,
     player: PlayerSnapshot,
-    alpha: number,
   ): void {
-    const hw = playerConfig.halfWidth;
-    const hh = playerConfig.halfHeight;
-    graphics.fillStyle(playerHullColor, alpha);
-    graphics.fillTriangle(
-      player.x,
-      player.y - hh,
-      player.x - hw,
-      player.y + hh,
-      player.x + hw,
-      player.y + hh,
-    );
-    // Graphite armor leaves the cyan wing edges visible against the backdrop.
-    graphics.fillStyle(0x253a50, alpha);
-    graphics.fillTriangle(
-      player.x,
-      player.y - hh * 0.85,
-      player.x - hw * 0.55,
-      player.y + hh * 0.85,
-      player.x + hw * 0.55,
-      player.y + hh * 0.85,
-    );
-    graphics.fillStyle(playerCoreColor, alpha);
-    graphics.fillTriangle(
-      player.x,
-      player.y - hh * 0.45,
-      player.x - hw * 0.35,
-      player.y + hh * 0.55,
-      player.x + hw * 0.35,
-      player.y + hh * 0.55,
-    );
+    const { halfWidth, halfHeight } = playerConfig;
+    graphics.fillStyle(playerHullColor, this.playerOpacity());
+    graphics.fillRect(player.x - 1, player.y - halfHeight + 1, 2, 2);
+    graphics.fillRect(player.x - 1, player.y + halfHeight - 3, 2, 2);
+    for (const side of [-1, 1]) {
+      graphics.fillRect(
+        player.x + side * (halfWidth - 2) - 1,
+        player.y + 8,
+        2,
+        2,
+      );
+    }
   }
 
   /** Draw post-hit invulnerability, temporary shield, and overcharge rings. */
   private drawPlayerAuras(
     graphics: Phaser.GameObjects.Graphics,
     player: PlayerSnapshot,
-    halfWidth: number,
-    protectedNow: boolean,
   ): void {
-    if (protectedNow) {
+    if (player.invulnerabilityTicks > 0) {
       graphics.lineStyle(2, playerHullColor, 0.9);
       graphics.strokeCircle(player.x, player.y, shieldRingRadius);
     }
@@ -200,7 +182,7 @@ export class GameRenderer {
     }
     if (player.tempOverchargeTicks > 0) {
       graphics.lineStyle(2, overchargeColor, 0.85);
-      graphics.strokeCircle(player.x, player.y, halfWidth + 3);
+      graphics.strokeCircle(player.x, player.y, playerConfig.halfWidth + 3);
     }
   }
 }

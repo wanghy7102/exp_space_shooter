@@ -4,6 +4,26 @@ test.use({ baseURL: "http://127.0.0.1:4174" });
 
 const storageKey = "space-shooter:checkpoint:v1";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    // A pilot's scheduled shot can land just after focus moves to Next Wave.
+    // Keep progression under the test's explicit click.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (
+          event.code === "Space" &&
+          event.target instanceof HTMLElement &&
+          event.target.dataset.testid === "next-wave-button"
+        ) {
+          event.preventDefault();
+        }
+      },
+      true,
+    );
+  });
+});
+
 /** Count distinct vertical cyan bands above the player ship (for shot verification). */
 async function countCyanBandsAbove(page: Page, maxY: number) {
   return page
@@ -80,91 +100,39 @@ interface RadarState {
   readonly threatX: number | null;
 }
 
-/** Read player, boss, surviving shooter target, and closest incoming shot X coordinates from canvas. */
+/** Read positions from the fixture server's render snapshots. */
 async function readBattleRadar(page: Page): Promise<RadarState> {
   return page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-    const ctx = canvas.getContext("2d");
-    if (!ctx)
-      return { playerX: null, bossX: null, targetX: null, threatX: null };
-    const { width, height } = canvas;
-    const data = ctx.getImageData(0, 0, width, height).data;
-
-    let playerSum = 0;
-    let playerCount = 0;
-    let bossSum = 0;
-    let bossCount = 0;
-    let escortSum = 0;
-    let escortCount = 0;
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const i = (y * width + x) * 4;
-        const r = data[i] ?? 0;
-        const g = data[i + 1] ?? 0;
-        const b = data[i + 2] ?? 0;
-        if (
-          y >= 460 &&
-          Math.abs(r - 0x72) <= 20 &&
-          Math.abs(g - 0xeb) <= 20 &&
-          Math.abs(b - 0xd9) <= 20
-        ) {
-          playerSum += x;
-          playerCount += 1;
-        } else if (
-          y <= 220 &&
-          Math.abs(r - 0xd9) <= 20 &&
-          Math.abs(g - 0x3b) <= 20 &&
-          Math.abs(b - 0x60) <= 20
-        ) {
-          bossSum += x;
-          bossCount += 1;
-        } else if (
-          y >= 20 &&
-          y <= 540 &&
-          Math.abs(r - 0xff) <= 18 &&
-          Math.abs(g - 0x5c) <= 18 &&
-          Math.abs(b - 0x7a) <= 18
-        ) {
-          escortSum += x;
-          escortCount += 1;
-        }
-      }
-    }
-
-    const playerX = playerCount > 0 ? playerSum / playerCount : null;
-    const bossX = bossCount > 0 ? bossSum / bossCount : null;
-    const targetX =
-      bossX ?? (escortCount > 120 ? escortSum / escortCount : null);
-    let threatX: number | null = null;
-    let bestThreatY = -1;
-
-    if (playerX !== null) {
-      for (let y = 240; y < 600; y++) {
-        for (let x = 0; x < width; x++) {
-          if (Math.abs(x - playerX) > 75) continue;
-          const i = (y * width + x) * 4;
-          const r = data[i] ?? 0;
-          const g = data[i + 1] ?? 0;
-          const b = data[i + 2] ?? 0;
-          if (
-            Math.abs(r - 0xff) <= 18 &&
-            Math.abs(g - 0x5c) <= 18 &&
-            Math.abs(b - 0x7a) <= 18 &&
-            y >= bestThreatY
-          ) {
-            bestThreatY = y;
-            threatX = x;
-          }
-        }
-      }
-    }
-
-    return { playerX, bossX, targetX, threatX };
+    const radar = canvas.dataset.battleProbe;
+    if (!radar) throw new Error("Browser-test battle probe is unavailable");
+    return JSON.parse(radar) as RadarState;
   });
 }
 
+/** Count illuminated red hull pixels near the entering boss. */
+async function readBossHullPixels(page: Page): Promise<number> {
+  const { bossX } = await readBattleRadar(page);
+  if (bossX === null) return 0;
+  return page.locator("canvas").evaluate((canvas: HTMLCanvasElement, x) => {
+    const context = canvas.getContext("2d");
+    const left = Math.max(0, Math.floor(x) - 56);
+    const pixels = context?.getImageData(left, 0, 112, 120).data;
+    let visible = 0;
+    if (!pixels) return visible;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [red, green, blue] = [
+        pixels[i] ?? 0,
+        pixels[i + 1] ?? 0,
+        pixels[i + 2] ?? 0,
+      ];
+      if (red > 110 && red - green > 35 && red - blue > 20) visible++;
+    }
+    return visible;
+  }, bossX);
+}
+
 /**
- * Drive the player ship with real keyboard input using rendered canvas pixels:
+ * Drive the player ship with real keyboard input using fixture-only render snapshots:
  * dodge nearby enemy shots first, otherwise align under the boss and fire manually.
  * Always stops before pressing Space if the run status leaves `"playing"`.
  */
@@ -242,6 +210,7 @@ test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and keep
   await expect(page.getByTestId("wave-number")).toHaveText("5 / 30");
   await expect(bossHud).toBeVisible({ timeout: 8_000 });
   await expect(bossName).toContainText("Iron Sentinel");
+  await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
   await expect(bossWarning).toBeVisible({ timeout: 8_000 });
 
   await fightBossWithKeyboard(page, status, "wave-clear", 240);
@@ -377,6 +346,7 @@ test("M2c: defeating Boss 6 on Wave 30 grants final reward, saves completion, an
       "Eclipse Sovereign",
       { timeout: 8_000 },
     );
+    await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
     await fightBossWithKeyboard(page, status, "victory", 320);
     won = (await status.textContent()) === "victory";
   }
