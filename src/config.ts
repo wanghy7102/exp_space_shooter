@@ -7,6 +7,23 @@ export const simulationConfig = {
   maxCatchUpMs: 100,
 } as const;
 
+export const formationConfig = {
+  entryHeight: 58,
+  warningTicks: 36,
+  laneSpacing: 90,
+} as const;
+
+export const satelliteConfig = {
+  warningTicks: simulationConfig.ticksPerSecond,
+  laneOffset: formationConfig.laneSpacing / 2,
+  entryY: 138,
+  speedPxPerTick: 2.25,
+  halfWidth: 23,
+  halfHeight: 14,
+  blastRadius: 115,
+  damage: 3,
+} as const;
+
 const playerWidth = 56;
 const playerHeight = 56;
 const playerHalfWidth = playerWidth / 2;
@@ -92,7 +109,10 @@ export type EnemyKind = "straight" | "zigzag" | "shooter";
 export type PickupKind =
   "shield" | "overcharge" | "weapon" | "missile" | "blast";
 
+export type FlightPath =
+  "row" | "wing" | "left" | "right" | "escort" | "gunner";
 export interface EnemySpawnSpec {
+  readonly path?: FlightPath;
   readonly tick: number;
   readonly kind: EnemyKind;
   readonly x: number;

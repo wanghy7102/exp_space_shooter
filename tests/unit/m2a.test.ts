@@ -34,8 +34,8 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     world.loop.on("wave:cleared", ({ waveNumber }) => cleared.push(waveNumber));
     world.loop.on("wave:start", ({ waveNumber }) => started.push(waveNumber));
 
-    // Wave 2 has an intentional gap between tick 110 and tick 200.
-    // Kill the first three spawns right away, then step into the empty gap at tick 160.
+    // Wave 2 has an intentional gap between tick 24 and tick 200.
+    // Kill the first four spawns right away, then step into the empty gap at tick 160.
     for (let tick = 1; tick <= 160; tick++) {
       world.stepTicks(1);
       for (const enemy of world.snapshot.enemies) {

@@ -24,3 +24,7 @@ the overlay. The input adapter and player discard held movement and queued
 fire at each pause transition. Audio follows run status and document
 visibility. Returning to the title disposes the current scene and reloads the
 checkpoint state.
+
+## Formation and hazard timing
+
+[Schedules](../src/config/sectors.ts) assign paths. EnemyFleet advances [flight paths](../src/utils/flightPaths.ts) using the last drained pilot position. WaveDirector announces incoming debris at the lead spawn. [Satellite](../src/entities/Satellite.ts) owns the warning and descent. CollisionResolver checks interception before player contact and updates candidate HP before resolving remaining shots. EnemyFleet processes the resulting damage through its normal single-kill path.

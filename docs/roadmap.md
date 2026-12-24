@@ -1,6 +1,6 @@
 # Space Shooter development plan
 
-**Next playable goal** — [M7 weapon evolution](https://github.com/wanghy7102/exp_space_shooter/issues/10) builds on merged M6 at `73b23fa`. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
+**Next playable goal** — [M8 formation tactics](https://github.com/wanghy7102/exp_space_shooter/issues/12) builds on merged M7 at `e625031`. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
 
 ## Scope and status
 
@@ -110,11 +110,16 @@ These are starting proposals for review. They do not change approved mechanics.
 2. Verify recovery drops, shield absorption and the loss of offensive upgrades on damage.
 3. Resume old and new checkpoints. Verify shot patterns in Chromium and inspect the saved loadout after boss fights.
 
-## After M7
+## M8 · Formation tactics
+
+1. Preserve the introductory wave and introduce rows, diagonal side entries, V formations and gunner screens. Verify breakaway dives, withdrawal and wave resolution.
+2. Introduce the [unstable satellite](../specs/001-gameplay.md#m8--formation-tactics). Check damage, interception priority, scoring, pause and reduced motion in simulation and Chromium.
+3. Reuse the tactics across the campaign. Sector-specific art and hazard variants remain in the expansion.
+
+## After M8
 
 Use the [campaign spec](../specs/010-cinematic-campaign.md) to review the following proposed milestones separately.
 
-- M8 — Formation tactics and interactive hazards.
 - M9 — Boss phases, destruction, collectible choices and checkpoint compatibility.
 - M10 — Review a complete first sector with launch, hints, dynamic music and a playable transition.
 - M11 — Expand the reviewed experience to all six sectors.

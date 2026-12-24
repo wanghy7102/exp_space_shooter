@@ -1,3 +1,4 @@
+import { Satellite } from "../../src/entities/Satellite";
 import type { EnemySpawnSpec } from "../../src/config";
 import type { UpgradeId, WaveDefinition } from "../../src/config/campaign";
 import { Boss } from "../../src/entities/Boss";
@@ -130,6 +131,7 @@ export function createTestWorld(
       initialWeaponLevel: options.initialWeaponLevel,
     }).connect(loop),
     new EnemyFleet().connect(loop),
+    new Satellite().connect(loop),
     new Boss().connect(loop),
     new PickupPool().connect(loop),
     new ProjectilePool().connect(loop),

@@ -215,19 +215,21 @@ async function dodgeAndClearWave(
 ) {
   await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
   // The first gunner spawns at x=240. Start shooting before it enters.
-  await page.waitForTimeout(1750);
+  await page.clock.runFor(1750);
   for (let tap = 0; tap < 7; tap++) {
     if ((await waveNumber.textContent()) !== "1 / 30") return;
     await page.keyboard.press("Space");
-    await page.waitForTimeout(220);
+    await page.clock.runFor(220);
   }
 
   // Move into the second gunner's x=120 lane before its first aimed shot.
-  await holdKey(page, "ArrowLeft", 500);
+  await page.keyboard.down("ArrowLeft");
+  await page.clock.runFor(500);
+  await page.keyboard.up("ArrowLeft");
   for (let tap = 0; tap < 10; tap++) {
     if ((await waveNumber.textContent()) !== "1 / 30") return;
     await page.keyboard.press("Space");
-    await page.waitForTimeout(200);
+    await page.clock.runFor(200);
   }
 }
 
@@ -238,6 +240,7 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
+  await page.clock.install();
   await page.goto("./");
   await startCampaign(page);
   const status = page.getByTestId("run-status");
@@ -255,7 +258,12 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await expect(overlay).toBeHidden();
 
     // Sweep smoothly with manual Space taps until Wave 1 transitions seamlessly to Wave 2.
+    // Control the duration of steering so slow browser round trips cannot overshoot the gunner.
+    await page.clock.pauseAt(
+      new Date(await page.evaluate(() => Date.now() + 500)),
+    );
     await dodgeAndClearWave(page, waveNumber);
+    await page.clock.resume();
 
     await expect(waveNumber).toHaveText("2 / 30", { timeout: 6_000 });
     await expect(status).toHaveText("playing");

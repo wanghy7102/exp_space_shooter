@@ -90,6 +90,7 @@ export class CombatAudio {
       }),
       loop.on("player:damaged", () => this.playCue("hit")),
       loop.on("player:shieldAbsorbed", () => this.playCue("pickup")),
+      loop.on("satellite:destroyed", () => this.playCue("explosion")),
       loop.on("enemy:killed", () => this.playCue("explosion")),
       loop.on("boss:spawn", () => this.playCue("warning")),
       loop.on("pickup:collected", () => this.playCue("pickup")),

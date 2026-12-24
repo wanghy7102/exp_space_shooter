@@ -1,4 +1,10 @@
-import { enemyConfig, type EnemySpawnSpec } from "../config";
+import {
+  formationConfig,
+  satelliteConfig,
+  viewport,
+  enemyConfig,
+  type EnemySpawnSpec,
+} from "../config";
 import {
   campaignConfig,
   getWaveDefinition,
@@ -90,9 +96,24 @@ export class WaveDirector {
     this.waveCleared = false;
   }
 
+  /** Warn alongside the first squadron arrival, once per encounter. */
+  private warnOfDebris(loop: EventLoop<Events>): void {
+    // Only scheduled squadrons introduce debris. Leave the tutorial and bosses clear.
+    const lead = this.schedule[0];
+    if (lead?.path && this.elapsedTicks === lead.tick) {
+      loop.emit({
+        type: "satellite:incoming",
+        x:
+          viewport.width / 2 +
+          (this.waveNumber % 2 === 0 ? -1 : 1) * satelliteConfig.laneOffset,
+      });
+    }
+  }
+
   /** Advance the wave tick counter (1-indexed on first spawn) and emit due spawns. */
   private spawnDue(loop: EventLoop<Events>): void {
     this.elapsedTicks += 1;
+    this.warnOfDebris(loop);
     let entry = this.schedule[this.nextSpawnIndex];
     while (entry && entry.tick <= this.elapsedTicks) {
       const enemyId = this.allocateEnemyId();
@@ -102,6 +123,7 @@ export class WaveDirector {
         type: "enemy:spawn",
         enemyId,
         kind: entry.kind,
+        path: entry.path,
         x: entry.x,
         y: enemyConfig.spawnY,
         hp: entry.hp,
@@ -161,6 +183,14 @@ export class WaveDirector {
     });
   }
 
+  /** Announce the next side arrival in simulation time, including the trailing ships. */
+  private incomingSide(): "left" | "right" | undefined {
+    const next = this.schedule[this.nextSpawnIndex];
+    if (!next || next.tick - this.elapsedTicks > formationConfig.warningTicks)
+      return;
+    if (next.path === "left" || next.path === "right") return next.path;
+  }
+
   /** Publish current wave progress metadata for HUD rendering. */
   private emitSnapshot(loop: EventLoop<Events>): void {
     const totalEnemies = this.schedule.length + (this.bossSpec ? 1 : 0);
@@ -169,6 +199,7 @@ export class WaveDirector {
       wave: {
         waveNumber: this.waveNumber,
         totalWaves: campaignConfig.totalWaves,
+        incomingSide: this.incomingSide(),
         isBossWave: this.bossSpec !== null,
         totalEnemies,
         remainingEnemies: Math.max(0, totalEnemies - this.resolvedCount),

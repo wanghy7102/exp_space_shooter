@@ -1,3 +1,4 @@
+import { playerConfig } from "../config";
 import { pickupConfig } from "../config/campaign";
 import {
   combineUnsubscribes,
@@ -49,7 +50,9 @@ export class PickupPool {
   private spawn(kind: PickupKind, x: number, y: number): void {
     const id = this.nextId;
     this.nextId += 1;
-    this.pickups.set(id, { id, kind, x, y });
+    // An entering or retreating ship can be destroyed while its center is offscreen.
+    const lane = Math.max(playerConfig.minX, Math.min(playerConfig.maxX, x));
+    this.pickups.set(id, { id, kind, x: lane, y });
   }
 
   /** Fall downward and emit `pickup:missed` once a pickup exits the bottom edge. */

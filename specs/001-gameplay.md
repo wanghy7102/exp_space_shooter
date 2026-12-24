@@ -37,3 +37,9 @@ After game over, continuing from a boss checkpoint restores three lives and the 
 - Test boundaries, hits and constant projectile x-position during sideways movement in the simulation. Verify steering and firing in Chromium.
 
 See [keyboard controls](004-input-controls.md). The duration of invulnerability remains open.
+
+## M8 · Formation tactics
+
+After the introductory wave, flights arrive in rows and V formations from above and diagonal files from either flank. A rear gunner fires from behind its escort. Attackers lock onto the pilot's horizontal position at breakaway, dive and peel away. Amber chevrons mark incoming side entries. Escaping through a side counts as an escape. Keep drops from partially visible ships within reach. Keep the existing first armored encounter and boss schedules.
+
+An amber triangle and countdown mark the satellite's entry for one second of active play. Contact after activation consumes the satellite and causes a standard hit, including shield and invulnerability rules. A shot on the same tick wins, consumes one projectile and deals three damage to regular enemies within 115 logical pixels of the core. The blast spares the pilot. Count a successful interception toward accuracy and score enemy kills normally. Debris never delays advancement and clears at transitions. These are initial playtest values.
