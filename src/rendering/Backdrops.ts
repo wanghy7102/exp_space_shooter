@@ -6,12 +6,12 @@ import {
 } from "../config/sectorThemes";
 
 const backdropUrls: Readonly<Record<SectorNumber, string>> = {
-  1: new URL("./deep-space.jpg", import.meta.url).href,
-  2: new URL("./backdrops/sector-2.jpg", import.meta.url).href,
-  3: new URL("./backdrops/sector-3.jpg", import.meta.url).href,
-  4: new URL("./backdrops/sector-4.jpg", import.meta.url).href,
-  5: new URL("./backdrops/sector-5.jpg", import.meta.url).href,
-  6: new URL("./backdrops/sector-6.jpg", import.meta.url).href,
+  1: new URL("../../assets/sectors/1/deep-space.jpg", import.meta.url).href,
+  2: new URL("../../assets/sectors/2/sector-2.jpg", import.meta.url).href,
+  3: new URL("../../assets/sectors/3/sector-3.jpg", import.meta.url).href,
+  4: new URL("../../assets/sectors/4/sector-4.jpg", import.meta.url).href,
+  5: new URL("../../assets/sectors/5/sector-5.jpg", import.meta.url).href,
+  6: new URL("../../assets/sectors/6/sector-6.jpg", import.meta.url).href,
 };
 
 /** Return the preloaded Phaser texture key for a sector backdrop (clamped 1..6). */

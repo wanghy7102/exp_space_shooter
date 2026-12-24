@@ -7,7 +7,10 @@ import {
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
 
-const soundtrackUrl = new URL("./deep-space.wav", import.meta.url).href;
+const soundtrackUrl = new URL(
+  "../../assets/shared/deep-space.wav",
+  import.meta.url,
+).href;
 const cruise = getSectorTheme(1).music.cruise;
 
 /** Approach a target without overshooting or jumping between mix levels. */
