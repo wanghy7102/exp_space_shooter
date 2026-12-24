@@ -8,7 +8,7 @@ The Phaser browser build displays a mint marker moving across a calibration grid
 
 ## Approved direction
 
-Space Shooter is a vertical arcade shooter. The player uses WASD or the arrow keys to dodge enemies across the full playfield. Each press of Space fires one shot straight up.
+Space Shooter is a vertical arcade shooter. The player uses WASD or the arrow keys to dodge enemies across the full playfield. Hold Space for sustained straight-up fire. See the [cinematic campaign](010-cinematic-campaign.md) for staged changes.
 
 The first wave mixes straight-descending enemies, zigzagging enemies and enemies that descend while firing at the player.
 

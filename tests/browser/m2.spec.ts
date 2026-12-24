@@ -5,26 +5,6 @@ test.use({ baseURL: "http://127.0.0.1:4174" });
 
 const storageKey = "space-shooter:checkpoint:v1";
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    // A pilot's scheduled shot can land just after focus moves to Next Wave.
-    // Keep progression under the test's explicit click.
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (
-          event.code === "Space" &&
-          event.target instanceof HTMLElement &&
-          event.target.dataset.testid === "next-wave-button"
-        ) {
-          event.preventDefault();
-        }
-      },
-      true,
-    );
-  });
-});
-
 /** Count distinct vertical cyan bands above the player ship (for shot verification). */
 async function countCyanBandsAbove(page: Page, maxY: number) {
   return page
@@ -134,7 +114,7 @@ async function readBossHullPixels(page: Page): Promise<number> {
 
 /**
  * Drive the player ship with real keyboard input using fixture-only render snapshots:
- * dodge nearby enemy shots first, otherwise align under the boss and fire manually.
+ * dodge nearby enemy shots first, otherwise align under the boss while holding fire.
  * Always stops before pressing Space if the run status leaves `"playing"`.
  */
 async function fightBossWithKeyboard(
@@ -151,6 +131,7 @@ async function fightBossWithKeyboard(
     if (heldKey) await page.keyboard.down(heldKey);
   };
 
+  await page.keyboard.down("Space");
   try {
     for (let step = 0; step < maxSteps; step++) {
       const current = await status.textContent();
@@ -158,50 +139,39 @@ async function fightBossWithKeyboard(
 
       const radar = await readBattleRadar(page);
       let desired: "ArrowLeft" | "ArrowRight" | null = null;
-      let shouldFire = false;
 
       if (radar.playerX !== null && radar.threatX !== null) {
         // Dodge away from the threat; only reverse at the actual playfield wall to avoid edge jitter.
-        if (radar.playerX >= 460) desired = "ArrowLeft";
-        else if (radar.playerX <= 20) desired = "ArrowRight";
+        if (radar.playerX >= 452) desired = "ArrowLeft";
+        else if (radar.playerX <= 28) desired = "ArrowRight";
         else
           desired = radar.threatX >= radar.playerX ? "ArrowLeft" : "ArrowRight";
-        shouldFire =
-          radar.bossX !== null && Math.abs(radar.bossX - radar.playerX) <= 52;
       } else if (radar.playerX !== null && radar.bossX !== null) {
         const diff = radar.bossX - radar.playerX;
         if (diff > 20) desired = "ArrowRight";
         else if (diff < -20) desired = "ArrowLeft";
-        shouldFire = Math.abs(diff) <= 50;
       } else if (radar.playerX !== null && radar.targetX !== null) {
         // After the boss falls, move to the opposite wall from the last escort.
         desired = radar.targetX < 240 ? "ArrowRight" : "ArrowLeft";
       }
 
       await setMove(desired);
-      // The boss can fall while an escort is still active. Stop firing then so
-      // the next Space tap cannot activate the newly focused Next Wave button.
-      if (
-        shouldFire &&
-        (await page.getByTestId("boss-hud").isVisible()) &&
-        (await status.textContent()) === "playing"
-      ) {
-        await page.keyboard.press("Space");
-      }
       await page.waitForTimeout(45);
     }
   } finally {
+    await page.keyboard.up("Space");
     await setMove(null);
   }
 }
 
-test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and keeps held Space single-shot", async ({
+test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and sustains upgraded fire", async ({
   page,
 }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
+  await page.clock.install();
   await page.goto("./?wave=5&autostart=1");
   const status = page.getByTestId("run-status");
   const bossHud = page.getByTestId("boss-hud");
@@ -213,25 +183,47 @@ test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and keep
   await expect(bossName).toContainText("Iron Sentinel");
   await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
   await expect(bossWarning).toBeVisible({ timeout: 8_000 });
+  // Sample the health fill and the pulsing amber telegraph on the actual canvas.
+  await expect
+    .poll(
+      () =>
+        page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return false;
+          const fill = ctx.getImageData(150, 19, 1, 1).data;
+          const rim = ctx.getImageData(150, 17, 1, 1).data;
+          return (
+            (fill[0] ?? 0) > 180 &&
+            (fill[1] ?? 255) < 110 &&
+            (rim[0] ?? 0) > 220 &&
+            (rim[1] ?? 0) > 180
+          );
+        }),
+      { timeout: 8000, intervals: [32] },
+    )
+    .toBe(true);
 
   await fightBossWithKeyboard(page, status, "wave-clear", 240);
   await expect(status).toHaveText("wave-clear", { timeout: 10_000 });
   await expect(page.getByTestId("upgrades-count")).toHaveText("1");
   await expect(page.getByTestId("bonus-breakdown")).toBeVisible();
 
-  // Advance to Wave 6 and verify upgrade persists + held Space fires strictly 1 shot.
+  // Advance to Wave 6 and verify upgrade persists + held Space fires repeatedly.
   await page.getByTestId("next-wave-button").click();
   await expect(page.getByTestId("wave-number")).toHaveText("6 / 30");
   await expect(page.getByTestId("upgrades-count")).toHaveText("1");
   await expect(status).toHaveText("playing");
 
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 500)),
+  );
   const topY = await readPlayerTopY(page);
   expect(topY).not.toBeNull();
   await page.keyboard.down("Space");
-  await page.waitForTimeout(260);
+  await page.clock.runFor(260);
   const shotsWhileHeld = await countCyanBandsAbove(page, (topY ?? 540) - 6);
   await page.keyboard.up("Space");
-  expect(shotsWhileHeld).toBe(1);
+  expect(shotsWhileHeld).toBe(2);
   expect(errors).toEqual([]);
 });
 

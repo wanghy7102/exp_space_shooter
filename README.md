@@ -2,6 +2,8 @@
 
 Vertical arcade space shooter featuring a 30-wave escalating campaign across six sectors with boss battles every fifth wave, temporary shield/overcharge pickups, permanent boss upgrades, kill/combo/performance scoring, versioned boss checkpoints with continue recovery, original sci-fi spacecraft art and deep-space backdrop, hybrid orchestral/electronic soundtrack with Web Audio combat cues, and full keyboard navigation, pause/resume, mute, and reduced-motion settings.
 
+Steer with WASD or the arrow keys. Hold Space to fire. Press Escape to pause and access audio and motion settings. See the [M6 roadmap](docs/roadmap.md#m6--immersive-combat) for scope.
+
 Use Node 24 and npm. Run `npm ci`, `npx playwright install chromium`, then `npm run dev`. Open the local URL printed by Vite. Run `npm run check` for formatting, lint, types, unit/integration tests, production build, and Chromium tests (including extracted-ZIP distribution smoke tests under `/` and `/games/space-shooter/`). Run `npm run package:zip` after `npm run build` to produce `space-shooter-v<version>.zip` matching the release workflow layout. Preview tests use ports 4173 and 4174.
 
 Read [working agreements](AGENTS.md), [roadmap](docs/roadmap.md), [module map](docs/architecture.md), [requirements](specs/000-product-requirements.md), and [M5 release candidate notes](docs/release-candidate.md). Shared skills live in .agents/skills. Agent definitions are in .agents/agents and .codex/agents. Use grill-me for discovery and write-spec to record decisions.

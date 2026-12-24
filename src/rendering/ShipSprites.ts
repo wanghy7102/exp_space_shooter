@@ -44,7 +44,7 @@ export class ShipSprites {
 
   /** Allocate persistent images for the player and the current boss. */
   constructor(private readonly scene: Phaser.Scene) {
-    // Smooth the detailed source images when downsampling to the hitbox size.
+    // Smooth the detailed source images when downsampling to the hull size.
     for (const key of Object.keys(textureUrls)) {
       scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
@@ -68,7 +68,7 @@ export class ShipSprites {
       .setAlpha(opacity);
   }
 
-  /** Render the sector's boss using the same canvas bounds as its collision shape. */
+  /** Render the sector's boss with its full wingspan. */
   showBoss(boss: BossSnapshot | undefined): void {
     if (!boss) {
       this.boss.setVisible(false);

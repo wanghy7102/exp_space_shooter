@@ -15,53 +15,69 @@
       }
       body {
         margin: 0;
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: clamp(12px, 2vw, 28px);
-        padding: 12px;
-        background: #060b16;
-        color: #d8f7f2;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        height: 100dvh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background:
+          linear-gradient(#02091c88, #02091ccc),
+          url("/src/rendering/deep-space.jpg") center/cover;
+        color: #e7faff;
+        font:
+          14px ui-monospace,
+          monospace;
       }
-      h1 {
-        margin: 0;
-        font-size: 20px;
-        letter-spacing: 0.08em;
-        color: #72ebd9;
+      #margin-stars {
+        position: fixed;
+        inset: -320px 0 0;
+        pointer-events: none;
+        will-change: transform;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='320'%3E%3Cpath stroke='%23aacfff' stroke-linecap='round' stroke-width='1.5' d='M12 27h.1M135 45h.1M59 112h.1M168 123h.1M9 199h.1M182 244h.1M99 289h.1M219 309h.1'/%3E%3C/svg%3E");
       }
-      .flight-panel {
-        width: clamp(176px, 24vw, 232px);
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
+      .stage {
+        position: relative;
+        width: min(100vw, 75dvh);
+        aspect-ratio: 3/4;
+        box-shadow:
+          0 0 60px #030916,
+          0 0 0 1px #9bebff42;
+        container-type: inline-size;
       }
       .hud {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        padding: 8px 12px;
-        border: 1px solid #294564;
-        background: #0b1324;
-        font-size: 12px;
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        pointer-events: none;
+        padding: 2cqw 3cqw;
+        font-size: 3cqw;
+        text-shadow: 0 1px 4px black;
+        background: linear-gradient(#020a1dbb, transparent);
       }
       .hud-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
       }
-      .badge {
-        padding: 2px 6px;
-        border: 1px solid #294564;
-        color: #9bb4d4;
+      .hud-row span {
+        display: flex;
+        align-items: center;
+        gap: 1cqw;
+        font-size: 2.1cqw;
+        letter-spacing: 0.12em;
+        color: #9de7f5;
       }
-      .badge[data-active="true"] {
-        border-color: #72ebd9;
-        color: #72ebd9;
+      .hud-row strong {
+        font-size: 3.4cqw;
+        color: white;
+        letter-spacing: 0.04em;
+      }
+      .boss-hud {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
       }
       .storage-notice {
         margin: 0;
@@ -73,51 +89,6 @@
       }
       .storage-notice[hidden] {
         display: none;
-      }
-      .boss-hud {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        padding-top: 4px;
-        border-top: 1px solid #1f3550;
-      }
-      .boss-hud[hidden] {
-        display: none;
-      }
-      .boss-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 12px;
-        color: #ffb3c1;
-      }
-      .boss-warning {
-        padding: 1px 6px;
-        border: 1px solid #ffe066;
-        color: #ffe066;
-        font-weight: bold;
-      }
-      .boss-warning[hidden] {
-        display: none;
-      }
-      .boss-bar {
-        height: 8px;
-        width: 100%;
-        background: #1a2840;
-        border: 1px solid #592238;
-      }
-      .boss-hp-fill {
-        height: 100%;
-        width: 100%;
-        background: #e04868;
-      }
-      .stage {
-        position: relative;
-        width: min(760px, calc((100dvh - 24px) * 0.75));
-        aspect-ratio: 3 / 4;
-        flex: none;
-        border: 1px solid #294564;
-        background: #0b1324;
       }
       #playfield {
         width: 100%;
@@ -157,36 +128,6 @@
       }
       .upgrade-earned[hidden] {
         display: none;
-      }
-      .wave-banner {
-        position: absolute;
-        top: 16%;
-        left: 50%;
-        transform: translateX(-50%);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 4px;
-        padding: 8px 16px;
-        border: 1px solid #72ebd9;
-        background: rgba(6, 11, 22, 0.82);
-        text-align: center;
-        pointer-events: none;
-        max-width: 92%;
-        z-index: 4;
-      }
-      .wave-banner[hidden] {
-        display: none;
-      }
-      .wave-banner-title {
-        font-size: 18px;
-        font-weight: bold;
-        letter-spacing: 0.08em;
-        color: #72ebd9;
-      }
-      .wave-banner-bonus {
-        font-size: 11px;
-        color: #ffe066;
       }
       .bonus-breakdown {
         font-size: 12px;
@@ -250,62 +191,53 @@
         font-size: 12px;
         color: #9bb4d4;
       }
-      .stage {
-        max-width: calc(100vw - clamp(176px, 24vw, 232px) - 54px);
+      .controls {
+        justify-content: center;
       }
-      @media (max-width: 700px) and (orientation: portrait),
-        (max-width: 540px) {
-        body {
-          flex-direction: column;
-          justify-content: flex-start;
-          gap: 10px;
-        }
-        .flight-panel,
-        .stage {
-          width: clamp(
-            min(220px, 100%),
-            calc((100dvh - 214px) * 0.75),
-            min(100%, 660px)
-          );
-        }
-        .stage {
-          max-width: 100%;
-        }
-        .flight-panel {
-          gap: 6px;
-        }
+      .overlay {
+        overflow: auto;
+        justify-content: safe center;
+        padding: 4cqw;
       }
-      @media (min-width: 701px), (orientation: landscape) {
-        .boss-header {
-          align-items: flex-start;
-          flex-direction: column;
-          gap: 4px;
-        }
+      .overlay h2 {
+        font-size: clamp(22px, 7cqw, 44px);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .overlay-actions button {
+        border-radius: 5px;
+      }
+      .overlay-actions button:focus-visible {
+        background: #72ebd9;
+        color: #071525;
+      }
+      .hud {
+        z-index: 1;
+      }
+      .hud:has([data-mode="title"], [data-mode="checkpoint-prompt"]) .hud-row {
+        visibility: hidden;
+      }
+      .storage-notice {
+        position: relative;
+        z-index: 2;
       }
     </style>
   </head>
   <body>
-    <div class="flight-panel">
-      <h1>Space Shooter</h1>
+    <div id="margin-stars" aria-hidden="true"></div>
+    <main class="stage" aria-label="Space Shooter playfield">
+      <div id="playfield" tabindex="-1" aria-label="Playfield controls"></div>
       <header class="hud" aria-label="Game status">
         <div class="hud-row">
-          <span>Wave <strong data-testid="wave-number">1 / 30</strong></span>
-          <span>Lives: <strong data-testid="lives">3</strong></span>
-          <span>Score: <strong data-testid="score">0</strong></span>
-          <span class="badge" data-testid="combo" data-active="false">1x</span>
-          <span hidden data-testid="run-status">playing</span>
+          <span>SCORE <strong data-testid="score">0</strong></span>
+          <span>LIVES <strong data-testid="lives">3</strong></span>
         </div>
-        <div class="hud-row">
-          <span
-            >Remaining: <strong data-testid="enemies-remaining">—</strong></span
-          >
-          <span class="badge" data-testid="shield-status" data-active="false"
-            >VULNERABLE</span
-          >
-          <span class="badge" data-testid="pickup-status" data-active="false"
-            >NO PICKUP</span
-          >
-          <span>Upgrades: <strong data-testid="upgrades-count">0</strong></span>
+        <div hidden>
+          <span data-testid="wave-number"></span>
+          <span data-testid="run-status"></span
+          ><span data-testid="enemies-remaining"></span
+          ><span data-testid="shield-status"></span>
+          <span data-testid="upgrades-count"></span>
         </div>
         <p
           class="storage-notice"
@@ -325,28 +257,6 @@
           </div>
         </div>
       </header>
-      <p class="controls">
-        <span>WASD / Arrows · Move</span>
-        <span>Space · Fire</span>
-        <span>Esc · Pause / Resume</span>
-        <button type="button" id="pause-toggle" disabled>Pause</button>
-        <button type="button" id="sound-toggle">Mute audio</button>
-        <button type="button" id="motion-toggle" aria-pressed="false">
-          Reduce motion
-        </button>
-      </p>
-    </div>
-    <main class="stage" aria-label="Space Shooter playfield">
-      <div id="playfield" tabindex="-1" aria-label="Playfield controls"></div>
-      <div
-        class="wave-banner"
-        data-testid="wave-banner"
-        aria-live="polite"
-        hidden
-      >
-        <span class="wave-banner-title" data-testid="wave-banner-title"></span>
-        <span class="wave-banner-bonus" data-testid="wave-banner-bonus"></span>
-      </div>
       <section
         class="overlay"
         data-testid="run-overlay"
@@ -355,7 +265,7 @@
         aria-live="polite"
         hidden
       >
-        <h2 data-testid="run-outcome" id="overlay-heading">Wave Clear</h2>
+        <h2 data-testid="run-outcome" id="overlay-heading">Sector Clear</h2>
         <p data-testid="run-detail"></p>
         <p class="upgrade-earned" data-testid="upgrade-earned" hidden></p>
         <p class="bonus-breakdown" data-testid="bonus-breakdown" hidden></p>
@@ -367,13 +277,23 @@
             Return to Title
           </button>
           <button type="button" data-testid="next-wave-button" hidden>
-            Next Wave
+            Advance
           </button>
           <button type="button" data-testid="continue-button" hidden>
             Continue
           </button>
           <button type="button" data-testid="retry-button">Retry</button>
         </div>
+        <p class="controls">
+          <span>WASD / Arrows · Move</span>
+          <span>Hold Space · Fire</span>
+          <span>Esc · Pause / Resume</span>
+
+          <button type="button" id="sound-toggle">Mute audio</button>
+          <button type="button" id="motion-toggle" aria-pressed="false">
+            Reduce motion
+          </button>
+        </p>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

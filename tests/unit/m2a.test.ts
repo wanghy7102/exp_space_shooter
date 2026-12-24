@@ -288,7 +288,7 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     }
   });
 
-  it("keeps upgraded manual fire strictly one shot per Space press even while held", () => {
+  it("repeats upgraded fire on fixed ticks until keyup", () => {
     const world = createTestWorld({
       startWave: 6,
       initialUpgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
@@ -322,12 +322,15 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     press("Space", "keydown", true);
     press("Space", "keydown", true);
     world.stepTicks(30);
-    expect(firedShots).toBe(1);
+    expect(firedShots).toBe(3);
 
     press("Space", "keyup");
     press("Space", "keydown", false);
     world.stepTicks(5);
-    expect(firedShots).toBe(2);
+    expect(firedShots).toBe(4);
+    press("Space", "keyup");
+    world.stepTicks(20);
+    expect(firedShots).toBe(4);
     expect(projectileConfig.player.speedPxPerTick).toBe(9);
     stopKb();
   });

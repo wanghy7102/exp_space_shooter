@@ -403,7 +403,7 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
       () => document.documentElement.scrollWidth,
     );
     expect(scrollWidth).toBeLessThanOrEqual(390);
-    await expect(page.getByTestId("wave-number")).toBeVisible();
+    await expect(page.getByTestId("wave-number")).toBeHidden();
     await expect(page.getByTestId("lives")).toBeVisible();
 
     expect(failedResponses).toEqual([]);

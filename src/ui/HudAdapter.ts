@@ -1,4 +1,3 @@
-import { campaignConfig } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -22,9 +21,7 @@ import {
   presentOutcomeOverlay,
   presentPause,
   presentTitle,
-  showWaveBanner,
 } from "./hudOverlays";
-import { describeActivePickups } from "./hudText";
 
 export interface HudCallbacks {
   readonly onRetry: () => void;
@@ -43,7 +40,7 @@ function bindAction(
 }
 
 /**
- * Mirror live campaign state, score/combo, pickup timers, boss health/warning,
+ * Mirror live campaign state, score, boss health/warning,
  * storage notices, and wave-clear / checkpoint / game-over / victory overlays.
  */
 export class HudAdapter {
@@ -53,8 +50,6 @@ export class HudAdapter {
   private score: ScoreSnapshot | undefined;
   private checkpoint: CheckpointSnapshot | undefined;
   private status: RunStatus = "playing";
-  private paused = false;
-  private bannerTicks = 0;
   private lastWaveUpgrade: UpgradeId | undefined;
   private lastBonuses: WaveBonusBreakdown | undefined;
   private readonly lastText = new Map<string, string>();
@@ -86,25 +81,14 @@ export class HudAdapter {
   ): Unsubscribe {
     return combineUnsubscribes([
       this.subscribeSnapshots(loop),
-      loop.on("wave:start", ({ waveNumber, seamless }) => {
-        const previousBonuses = this.lastBonuses;
+      loop.on("wave:start", () => {
         this.lastWaveUpgrade = undefined;
         this.lastBonuses = undefined;
         this.resetOverlay(elements);
-        if (seamless) {
-          this.bannerTicks = campaignConfig.waveBannerDurationTicks;
-          showWaveBanner(elements, waveNumber, previousBonuses);
-        }
-      }),
-      loop.on("advance", () => {
-        if (this.paused || this.bannerTicks <= 0) return;
-        this.bannerTicks -= 1;
       }),
       loop.on("present", () => this.sync(elements)),
       loop.on("run:pauseChanged", ({ paused }) => {
-        this.paused = paused;
-        // Preserve bannerTicks across pause/resume; only hide while paused.
-        this.resetOverlay(elements, false);
+        this.resetOverlay(elements);
         if (paused) presentPause(elements);
       }),
       loop.on("run:ended", ({ outcome }) =>
@@ -135,13 +119,10 @@ export class HudAdapter {
 
   /** Present the outcome after scoring and checkpoint reactions have settled. */
   private showOutcome(elements: HudElements, outcome: RunOutcome): void {
-    this.bannerTicks = 0;
-    elements.waveBanner.hidden = true;
     this.setText("status", elements.runStatus, outcome);
     presentOutcomeOverlay(
       elements,
       outcome,
-      this.wave?.waveNumber ?? 1,
       this.lastWaveUpgrade,
       this.lastBonuses ?? this.score?.lastBonuses,
       this.checkpoint,
@@ -156,7 +137,7 @@ export class HudAdapter {
   }
 
   /** Hide the overlay and restore active-play button visibility. */
-  private resetOverlay(elements: HudElements, hideBanner = true): void {
+  private resetOverlay(elements: HudElements): void {
     this.checkpointPromptShown = false;
     elements.overlay.hidden = true;
     elements.upgradeEarned.hidden = true;
@@ -166,10 +147,6 @@ export class HudAdapter {
     elements.retryButton.hidden = false;
     elements.resumeButton.hidden = true;
     elements.titleButton.hidden = true;
-    if (hideBanner) {
-      this.bannerTicks = 0;
-      elements.waveBanner.hidden = true;
-    }
     this.setText("status", elements.runStatus, "playing");
   }
 
@@ -178,8 +155,6 @@ export class HudAdapter {
     if (this.player) this.syncPlayer(elements, this.player);
     if (this.score) {
       this.setText("score", elements.score, String(this.score.score));
-      this.setText("combo", elements.combo, `${this.score.comboMultiplier}x`);
-      elements.combo.dataset.active = String(this.score.comboMultiplier > 1);
     }
     if (this.wave) {
       this.setText(
@@ -195,7 +170,8 @@ export class HudAdapter {
     }
     this.syncBoss(elements, this.boss);
     this.syncStorageNotice(elements, this.checkpoint);
-    elements.waveBanner.hidden = this.paused || this.bannerTicks <= 0;
+    if (elements.runStatus.dataset.mode !== this.status)
+      elements.runStatus.dataset.mode = this.status;
     this.setText("status", elements.runStatus, this.status);
 
     if (
@@ -208,16 +184,12 @@ export class HudAdapter {
     }
   }
 
-  /** Sync player lives, invulnerability badge, pickup timers, and upgrade count. */
+  /** Sync player lives, invulnerability badge, and upgrade count. */
   private syncPlayer(elements: HudElements, player: PlayerSnapshot): void {
     this.setText("lives", elements.lives, String(player.lives));
     const shielded = player.invulnerabilityTicks > 0;
     this.setText("shield", elements.shield, shielded ? "SHIELD" : "VULNERABLE");
     elements.shield.dataset.active = String(shielded);
-    this.setText("pickup", elements.pickupBadge, describeActivePickups(player));
-    elements.pickupBadge.dataset.active = String(
-      player.tempShieldTicks > 0 || player.tempOverchargeTicks > 0,
-    );
     this.setText(
       "upgrades",
       elements.upgradesCount,

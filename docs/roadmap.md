@@ -1,6 +1,6 @@
 # Space Shooter development plan
 
-**Next playable goal** — Complete one mixed wave using only the keyboard. Prove movement, shot timing and damage feel fair before building the campaign.
+**Next playable goal** — [M6 immersive combat](https://github.com/wanghy7102/exp_space_shooter/issues/8) builds on merged PRs #6 and #7. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
 
 ## Scope and status
 
@@ -27,7 +27,7 @@ Each numbered item below is one proposed issue. Track implementation, test evide
 
 Follow [controls](../specs/004-input-controls.md) and [gameplay](../specs/001-gameplay.md). Use simple original shapes until handling is stable.
 
-1. **Steer and fire** — Move across the full field with either key layout. A Space press fires once straight up even while strafing. Test all four edges, held Space, release and re-press in Chromium. Check constant projectile x in simulation.
+1. **Steer and fire** — Move across the full field with either key layout. A tap fires once straight up even while strafing. Test all four edges, held Space, release and re-press in Chromium. Check constant projectile x in simulation.
 2. **Face three enemies** — Spawn straight, zigzag and shooting enemies in one repeatable wave. Verify their paths, aimed fire and removal when offscreen. A missed shot must leave enemies intact.
 3. **Resolve damage** — Display three lives. Test overlapping collisions, the last protected tick and the first vulnerable tick. The third unprotected hit stops combat. One destroyed target must emit one kill even when two shots connect.
 4. **Finish and retry** — Show wave clear or game over, then allow a fresh retry. Run both paths twice in Chromium. Check that old projectiles, held inputs and event subscriptions do not carry over.
@@ -42,14 +42,14 @@ Use [progression and rewards](../specs/001-gameplay.md#approved-progression).
 2. **Collect a pickup** — Show an active temporary effect and its expiry. Test collection, missed pickups and expiry across a wave boundary.
 3. **Defeat the first boss** — Give the player a visible attack warning and boss health feedback. Defeat it once, grant one permanent upgrade and demonstrate the effect in wave 6. Test duplicate lethal hits and pickup expiry while upgraded.
 
-**Risk** — Upgrades can change the one-press rule. Keep one shot per press and test upgraded fire with Space held.
+**Risk** — Upgrades can change firing cadence. Test upgraded fire with Space held and released.
 
 ## M2b · Score and recover
 
 Use [scoring](../specs/006-scoring.md), [checkpoints](../specs/001-gameplay.md#approved-boss-checkpoints) and [navigation](../specs/005-ui-navigation.md).
 
 1. **Score combat** — Display points and combo. Test two consecutive kills, a broken combo and duplicate kill events. Reconcile the displayed total against a fixed sequence.
-2. **Settle bonuses** — Show accuracy, survival and flawless bonuses at wave end. Test zero shots, a damaged wave and repeated result events. Award each bonus once.
+2. **Settle bonuses** — Settle accuracy, survival and flawless bonuses at wave end. Show breakdowns on boss results. Test zero shots, a damaged wave and repeated result events. Award each bonus once.
 3. **Save after rewards** — Persist the completed boss wave and earned upgrades together. Simulate failed writes and malformed reads. Show a recovery message and preserve the last usable save where possible.
 4. **Continue after loss** — Use a wave 10 fixture with one life and nonzero points. After game over, continue into wave 11 with both upgrades, three lives and zero points. Verify after reload in Chromium. Check that a run lost before wave 5 offers no unearned checkpoint.
 
@@ -97,3 +97,19 @@ These are starting proposals for review. They do not change approved mechanics.
 | M2b       | Start at 100 points per kill. Increase the multiplier by one for each kill within two seconds, capped at five. Reset on damage or continue.                                | Define bonus formulas and whether high scores persist.                  |
 | M2b       | Use a versioned local browser save. Clear temporary effects on continue. Start a new campaign without upgrades.                                                            | Decide when a new run may replace an existing save.                     |
 | M3–M4     | Try a single combat theme with an added boss arrangement, keyboard pause and reduced motion.                                                                               | Choose audio settings, visual budgets and supported browser sizes.      |
+
+## M6 · Immersive combat
+
+1. [Flight controls](../specs/004-input-controls.md) — Test taps, sustained fire, upgrades, release, pause and seamless progression on fixed ticks.
+2. [Presentation](../specs/002-visual-design.md) — Double hulls, adjust contact boxes and lanes, and animate the margins. Check corners and boss attacks in Chromium.
+3. [HUD](../specs/005-ui-navigation.md) — Verify score, lives, boss health and settings at narrow and wide sizes. Check title through victory for wave spoilers and run packaged checks.
+
+## After M6
+
+Use the [campaign spec](../specs/010-cinematic-campaign.md) to review the following proposed milestones separately.
+
+- M7 — Weapon evolution, special pickups and adaptive recovery.
+- M8 — Formation tactics and interactive hazards.
+- M9 — Boss phases, destruction, collectible choices and checkpoint compatibility.
+- M10 — Review a complete first sector with launch, hints, dynamic music and a playable transition.
+- M11 — Expand the reviewed experience to all six sectors.

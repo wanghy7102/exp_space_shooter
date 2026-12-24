@@ -141,16 +141,21 @@ function attachWindowListeners(
   state: KeyboardState,
   onRetry: () => void,
 ): Unsubscribe {
+  const releaseFire = () => {
+    if (!state.fireHeld) return;
+    state.fireHeld = false;
+    loop.emit({ type: "input:releaseFire" });
+  };
   const clearHeldInputs = (): void => {
     state.heldCodes.clear();
-    state.fireHeld = false;
+    releaseFire();
     syncAxes(loop, state);
   };
   const onKeyDown = (event: KeyboardEvent): void =>
     processKeyDown(event, loop, state, onRetry);
   const onKeyUp = (event: KeyboardEvent): void => {
     if (event.code === "Space") {
-      state.fireHeld = false;
+      releaseFire();
     } else if (state.heldCodes.delete(event.code)) {
       syncAxes(loop, state);
     }

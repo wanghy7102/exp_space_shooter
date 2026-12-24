@@ -187,8 +187,8 @@ export class EnemyFleet {
         box: {
           x: enemy.x,
           y: enemy.y,
-          halfWidth: enemyConfig.halfWidth,
-          halfHeight: enemyConfig.halfHeight,
+          halfWidth: enemyConfig.hitHalfWidth,
+          halfHeight: enemyConfig.hitHalfHeight,
         },
       });
     }

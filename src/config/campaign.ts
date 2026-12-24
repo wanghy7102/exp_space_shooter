@@ -14,7 +14,6 @@ export const campaignConfig = {
   totalWaves: 30,
   bossInterval: 5,
   bossWaves: [5, 10, 15, 20, 25, 30] as const,
-  waveBannerDurationTicks: 150, // 2.5 s at 60 Hz for seamless non-boss wave banners
 } as const;
 
 const pickupWidth = 20;
@@ -207,20 +206,23 @@ export interface BossWaveSpec {
   readonly verticalBobAmplitudePx: number;
 }
 
-const bossWidth = 112;
-const bossHeight = 52;
+const bossWidth = 224;
+const bossHeight = 104;
 const bossHalfWidth = bossWidth / 2;
 const bossHalfHeight = bossHeight / 2;
 
 /** Provisional M2 boss geometry and patrol tuning (rates per 60 Hz tick). */
 export const bossConfig = {
   width: bossWidth,
+  // Inset the contact box to ignore sparse wing tips and engine glow.
+  hitHalfWidth: Math.round(bossHalfWidth * 0.875),
+  hitHalfHeight: Math.round(bossHalfHeight * 0.875),
   height: bossHeight,
   halfWidth: bossHalfWidth,
   halfHeight: bossHalfHeight,
   spawnX: viewport.width / 2,
   spawnY: -bossHalfHeight,
-  patrolY: 92,
+  patrolY: 112,
   minX: bossHalfWidth + 16,
   maxX: viewport.width - bossHalfWidth - 16,
   enterSpeedPxPerTick: 2.2,
