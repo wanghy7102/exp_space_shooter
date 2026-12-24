@@ -14,12 +14,35 @@ const shipAssetNames = [
   "straight",
   "zigzag",
   "shooter",
+  "sector-2-straight",
+  "sector-2-zigzag",
+  "sector-2-shooter",
+  "sector-3-straight",
+  "sector-3-zigzag",
+  "sector-3-shooter",
+  "sector-4-straight",
+  "sector-4-zigzag",
+  "sector-4-shooter",
+  "sector-5-straight",
+  "sector-5-zigzag",
+  "sector-5-shooter",
+  "sector-6-straight",
+  "sector-6-zigzag",
+  "sector-6-shooter",
   "boss-1",
   "boss-2",
   "boss-3",
   "boss-4",
   "boss-5",
   "boss-6",
+] as const;
+
+const backdropAssetNames = [
+  "sector-2",
+  "sector-3",
+  "sector-4",
+  "sector-5",
+  "sector-6",
 ] as const;
 
 const mimeTypes: Readonly<Record<string, string>> = {
@@ -304,6 +327,15 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
     const backdropLoaded = page.waitForResponse((response) =>
       isPrefixedAsset(response, mountPrefix, /^deep-space[^/]*\.jpg$/),
     );
+    const sectorBackdropsLoaded = backdropAssetNames.map((name) =>
+      page.waitForResponse((response) =>
+        isPrefixedAsset(
+          response,
+          mountPrefix,
+          new RegExp(`^${name}-[^/]*\\.jpg$`),
+        ),
+      ),
+    );
     const shipsLoaded = shipAssetNames.map((name) =>
       page.waitForResponse((response) =>
         isPrefixedAsset(
@@ -321,7 +353,12 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
     await page.goto(
       `${prefixedServer.origin}${mountPrefix}?wave=30&lives=1&score=1250&upgrades=5&autostart=1`,
     );
-    await Promise.all([scriptLoaded, backdropLoaded, ...shipsLoaded]);
+    await Promise.all([
+      scriptLoaded,
+      backdropLoaded,
+      ...sectorBackdropsLoaded,
+      ...shipsLoaded,
+    ]);
     await expect(page.getByTestId("run-status")).toHaveText("title");
     await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
     await expect(page.getByTestId("lives")).toHaveText("3");

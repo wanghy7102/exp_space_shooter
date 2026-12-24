@@ -1,11 +1,9 @@
-import { upgradeCatalog } from "../config/campaign";
+import { upgradeNames } from "../config/campaign";
 import type { UpgradeId, WaveBonusBreakdown } from "../events/types";
 
-/** Look up a human-readable upgrade label by ID. */
+/** Look up a human-readable upgrade label by ID across all v1 and M9 tiers. */
 export function upgradeName(upgradeId: UpgradeId): string {
-  return (
-    upgradeCatalog.find((entry) => entry.id === upgradeId)?.name ?? upgradeId
-  );
+  return upgradeNames[upgradeId];
 }
 
 /** Format wave performance bonus breakdown for the victory overlay. */

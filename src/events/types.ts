@@ -1,5 +1,6 @@
 import type { EnemyKind, PickupKind, FlightPath } from "../config";
 import type { BossWaveSpec, UpgradeId } from "../config/campaign";
+import type { HazardKind } from "../config/hazards";
 import type {
   AxisInput,
   BossSnapshot,
@@ -14,18 +15,13 @@ import type {
   ProjectileSnapshot,
   RunOutcome,
   RunStatus,
+  SatelliteSnapshot,
   ScoreSnapshot,
   WaveBonusBreakdown,
   WaveSnapshot,
 } from "./snapshots";
 
-export interface SatelliteSnapshot {
-  readonly x: number;
-  readonly y: number;
-  readonly warningTicks: number;
-}
-
-export type { EnemyKind, PickupKind, UpgradeId };
+export type { EnemyKind, HazardKind, PickupKind, UpgradeId };
 export type {
   AxisInput,
   BossSnapshot,
@@ -40,6 +36,7 @@ export type {
   ProjectileSnapshot,
   RunOutcome,
   RunStatus,
+  SatelliteSnapshot,
   ScoreSnapshot,
   WaveBonusBreakdown,
   WaveSnapshot,
@@ -82,14 +79,32 @@ export type Events = {
     livesRemaining: number;
     invulnerabilityTicks: number;
   };
-  "satellite:incoming": { type: "satellite:incoming"; x: number };
+  "satellite:incoming": {
+    type: "satellite:incoming";
+    x: number;
+    kind?: HazardKind;
+  };
+  "satellite:damaged": {
+    type: "satellite:damaged";
+    damage: number;
+    projectileId?: number;
+  };
   "satellite:destroyed": {
     type: "satellite:destroyed";
     x: number;
     y: number;
     projectileId?: number;
+    kind?: HazardKind;
+    blastRadius?: number;
   };
-  "collider:satellite": { type: "collider:satellite"; box: ColliderBox };
+  "collider:satellite": {
+    type: "collider:satellite";
+    box: ColliderBox;
+    kind?: HazardKind;
+    hp?: number;
+    blastRadius?: number;
+    damage?: number;
+  };
   "render:satellite": {
     type: "render:satellite";
     satellite: SatelliteSnapshot | undefined;
@@ -131,6 +146,7 @@ export type Events = {
     type: "boss:defeated";
     bossId: number;
     waveNumber: number;
+    sector: number;
     name: string;
     x: number;
     y: number;
@@ -185,6 +201,7 @@ export type Events = {
     enemyId: number;
     box: ColliderBox;
     hp: number;
+    isBoss?: boolean;
   };
   "collider:pickup": {
     type: "collider:pickup";

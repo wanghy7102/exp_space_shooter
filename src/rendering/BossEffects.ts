@@ -1,15 +1,20 @@
 import type Phaser from "phaser";
 import {
-  campaignConfig,
   aftermath,
   bossConfig,
   rewardModules,
+  type RewardTrackId,
 } from "../config/campaign";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { BossSnapshot, Events } from "../events/types";
+import { bossTextureKey } from "./ShipSprites";
 
 type Graphics = Phaser.GameObjects.Graphics;
-const colors = [0xffad56, 0x5ae6fc, 0xb99aff] as const;
+const moduleColors: Readonly<Record<RewardTrackId, number>> = {
+  damage: 0xffad56,
+  shield: 0x5ae6fc,
+  speed: 0xb99aff,
+};
 
 /** Highlight the two wing mounts, exposed core and engine trails during descent. */
 export function drawBossDamage(g: Graphics, b: BossSnapshot) {
@@ -105,9 +110,9 @@ function drawBursts(
 
 /** Render a plasma bolt, shield and twin thrust chevrons at their collision centers. */
 function drawModules(g: Graphics) {
-  rewardModules.forEach(({ x }, i) => {
+  for (const { id, x } of rewardModules) {
     const y = aftermath.moduleY;
-    const color = colors[i] ?? 0xffffff;
+    const color = moduleColors[id];
     for (let r = 46; r > 26; r -= 4)
       g.fillStyle(color, 0.075).fillCircle(x, y, r);
     g.fillStyle(0x091425).fillCircle(x, y, 30);
@@ -116,7 +121,7 @@ function drawModules(g: Graphics) {
       .lineStyle(1, color, 0.6)
       .strokeCircle(x, y, aftermath.radius);
     g.fillStyle(color);
-    if (i === 0) {
+    if (id === "damage") {
       g.fillTriangle(x + 8, y - 21, x - 13, y + 3, x + 2, y + 3).fillTriangle(
         x - 8,
         y + 21,
@@ -125,7 +130,7 @@ function drawModules(g: Graphics) {
         x - 2,
         y - 3,
       );
-    } else if (i === 1) {
+    } else if (id === "shield") {
       g.fillRoundedRect(x - 14, y - 15, 28, 20, 4).fillTriangle(
         x - 14,
         y + 2,
@@ -135,12 +140,13 @@ function drawModules(g: Graphics) {
         y + 19,
       );
       g.fillStyle(0x15456e).fillTriangle(x, y - 10, x + 10, y - 10, x, y + 13);
-    } else
+    } else {
       for (const offset of [-8, 5])
         g.lineStyle(5, color)
           .lineBetween(x - 14, y + offset + 6, x, y + offset - 4)
           .lineBetween(x, y + offset - 4, x + 14, y + offset + 6);
-  });
+    }
+  }
 }
 
 /** Allocate the wreck and reward labels once per scene. */
@@ -162,8 +168,8 @@ function createAftermathArt(scene: Phaser.Scene) {
   const labels = [
     bonus,
     label(240, 188, "FLY INTO ONE UPGRADE", 21),
-    ...rewardModules.map(({ x, label: name }, i) =>
-      label(x, aftermath.moduleY + 61, name, 17).setTint(colors[i] ?? 0xffffff),
+    ...rewardModules.map(({ id, x, label: name }) =>
+      label(x, aftermath.moduleY + 61, name, 17).setTint(moduleColors[id]),
     ),
   ];
   const wreck = scene.add
@@ -190,10 +196,10 @@ export function connectBossEffects(
   let tick = 0;
   let status: Events["render:run"]["status"] = "playing";
   return combineUnsubscribes([
-    loop.on("boss:defeated", ({ x, y, waveNumber }) => {
+    loop.on("boss:defeated", ({ x, y, sector }) => {
       tick = 0;
       wreck
-        .setTexture("boss-" + waveNumber / campaignConfig.bossInterval)
+        .setTexture(bossTextureKey(sector))
         .setDisplaySize(bossConfig.width, bossConfig.height)
         .setPosition(x, Math.max(y, bossConfig.halfHeight));
     }),

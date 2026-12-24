@@ -153,6 +153,7 @@ export class Boss {
       type: "collider:enemy",
       enemyId: boss.id,
       hp: boss.hp - reservedHull,
+      isBoss: true,
       box: {
         x: boss.x,
         y: boss.y,
@@ -203,6 +204,7 @@ export class Boss {
       type: "boss:defeated",
       bossId: boss.id,
       waveNumber: boss.waveNumber,
+      sector: boss.spec.sector,
       name: boss.spec.name,
       x: boss.x,
       y: boss.y,

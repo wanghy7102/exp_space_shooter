@@ -30,3 +30,7 @@ WAV is a 24 kHz export of the recovered 32-second source take.
 ## M10 first-sector mix
 
 Keep the playhead in the existing recording. Ease volume and playback speed down for launch, return to cruise for early flight and build intensity with three or more enemies or the last approach. Increase intensity for the boss and its last stand. Pause through destruction and selection. Resume with a gentler mix at the next sector entrance. Preserve the existing mute, pause, visibility and cleanup rules.
+
+## M11 multi-sector mix
+
+Extend the single looping recording with distinct sector mix profiles across sectors 1–6 (arrival, cruise, combat, boss, critical). Preserve M10 Sector 1 rates and Sector 2 arrival rate (`0.97`). Evaluate boss stage before wave-level defaults so waves 7–30 transition into combat, boss, and critical mixes in every sector while keeping the quiet reward interval intact.

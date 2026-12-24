@@ -32,6 +32,17 @@ function clearCurrentWave(
   expectedWave: number,
 ) {
   let guard = 0;
+  const unsubHazard = world.loop.on("render:satellite", ({ satellite }) => {
+    if (satellite && satellite.warningTicks === 0) {
+      world.loop.emit({
+        type: "satellite:destroyed",
+        x: satellite.x,
+        y: satellite.y,
+        kind: satellite.kind,
+        projectileId: -(guard * 100 + 1),
+      });
+    }
+  });
   while (
     world.snapshot.status === "playing" &&
     world.snapshot.wave?.waveNumber === expectedWave &&
@@ -58,6 +69,7 @@ function clearCurrentWave(
       });
     }
   }
+  unsubHazard();
   world.render();
   if (expectedWave % 5 === 0) collectReward(world, expectedWave);
   return guard;

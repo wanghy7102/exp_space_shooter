@@ -128,8 +128,10 @@ These are starting proposals for review. They do not change approved mechanics.
 2. Check soundtrack changes during launch, formation combat, the boss and the quiet reward interval.
 3. Fly into a module and continue shooting through the transition. Resume a checkpoint directly in the new environment.
 
-## After M10
+## M11 · Six-sector campaign
 
-Use the [campaign spec](../specs/010-cinematic-campaign.md) to review the following proposed milestones separately.
-
-- M11 — Expand the reviewed experience to all six sectors.
+1. Provide distinct bespoke backdrops and faction-matched enemy sprites across [Sectors 2–6](../specs/010-cinematic-campaign.md#m11) while keeping Sector 1 intact and center playfields dark for legibility.
+2. Expand interactive hazards across all six sectors (`satellite`, `cryo-mine`, `arc-beacon`, `fuel-barge`, `rift-core`, `solar-relay`) on a shared hazard contract with 60-tick warnings, pause freeze, and multi-HP detonation where configured.
+3. Switch backdrops and play one-second sector-themed crossing streaks on seamless boss transitions, omitting crossings on checkpoint continue and reduced motion.
+4. Apply multi-sector [adaptive music](../specs/003-audio.md#m11-multi-sector-mix) across waves 1–30, fix boss wreck sector lookup, key `rewardModules` with complete upgrade names, and unify domain wiring via `connectDomainWorld`.
+5. Verify in unit tests, Chromium across sectors, and extracted-ZIP distribution smoke tests.
