@@ -23,46 +23,77 @@ export function bossTextureKey(sector: number): string {
 }
 
 const textureUrls: Readonly<Record<string, string>> = {
-  player: new URL("./ships/player.png", import.meta.url).href,
-  straight: new URL("./ships/straight.png", import.meta.url).href,
-  zigzag: new URL("./ships/zigzag.png", import.meta.url).href,
-  shooter: new URL("./ships/shooter.png", import.meta.url).href,
-  "sector-2-straight": new URL("./ships/sector-2-straight.png", import.meta.url)
+  player: new URL("../../assets/shared/player.png", import.meta.url).href,
+  straight: new URL("../../assets/sectors/1/straight.png", import.meta.url)
     .href,
-  "sector-2-zigzag": new URL("./ships/sector-2-zigzag.png", import.meta.url)
-    .href,
-  "sector-2-shooter": new URL("./ships/sector-2-shooter.png", import.meta.url)
-    .href,
-  "sector-3-straight": new URL("./ships/sector-3-straight.png", import.meta.url)
-    .href,
-  "sector-3-zigzag": new URL("./ships/sector-3-zigzag.png", import.meta.url)
-    .href,
-  "sector-3-shooter": new URL("./ships/sector-3-shooter.png", import.meta.url)
-    .href,
-  "sector-4-straight": new URL("./ships/sector-4-straight.png", import.meta.url)
-    .href,
-  "sector-4-zigzag": new URL("./ships/sector-4-zigzag.png", import.meta.url)
-    .href,
-  "sector-4-shooter": new URL("./ships/sector-4-shooter.png", import.meta.url)
-    .href,
-  "sector-5-straight": new URL("./ships/sector-5-straight.png", import.meta.url)
-    .href,
-  "sector-5-zigzag": new URL("./ships/sector-5-zigzag.png", import.meta.url)
-    .href,
-  "sector-5-shooter": new URL("./ships/sector-5-shooter.png", import.meta.url)
-    .href,
-  "sector-6-straight": new URL("./ships/sector-6-straight.png", import.meta.url)
-    .href,
-  "sector-6-zigzag": new URL("./ships/sector-6-zigzag.png", import.meta.url)
-    .href,
-  "sector-6-shooter": new URL("./ships/sector-6-shooter.png", import.meta.url)
-    .href,
-  "boss-1": new URL("./ships/boss-1.png", import.meta.url).href,
-  "boss-2": new URL("./ships/boss-2.png", import.meta.url).href,
-  "boss-3": new URL("./ships/boss-3.png", import.meta.url).href,
-  "boss-4": new URL("./ships/boss-4.png", import.meta.url).href,
-  "boss-5": new URL("./ships/boss-5.png", import.meta.url).href,
-  "boss-6": new URL("./ships/boss-6.png", import.meta.url).href,
+  zigzag: new URL("../../assets/sectors/1/zigzag.png", import.meta.url).href,
+  shooter: new URL("../../assets/sectors/1/shooter.png", import.meta.url).href,
+  "sector-2-straight": new URL(
+    "../../assets/sectors/2/sector-2-straight.png",
+    import.meta.url,
+  ).href,
+  "sector-2-zigzag": new URL(
+    "../../assets/sectors/2/sector-2-zigzag.png",
+    import.meta.url,
+  ).href,
+  "sector-2-shooter": new URL(
+    "../../assets/sectors/2/sector-2-shooter.png",
+    import.meta.url,
+  ).href,
+  "sector-3-straight": new URL(
+    "../../assets/sectors/3/sector-3-straight.png",
+    import.meta.url,
+  ).href,
+  "sector-3-zigzag": new URL(
+    "../../assets/sectors/3/sector-3-zigzag.png",
+    import.meta.url,
+  ).href,
+  "sector-3-shooter": new URL(
+    "../../assets/sectors/3/sector-3-shooter.png",
+    import.meta.url,
+  ).href,
+  "sector-4-straight": new URL(
+    "../../assets/sectors/4/sector-4-straight.png",
+    import.meta.url,
+  ).href,
+  "sector-4-zigzag": new URL(
+    "../../assets/sectors/4/sector-4-zigzag.png",
+    import.meta.url,
+  ).href,
+  "sector-4-shooter": new URL(
+    "../../assets/sectors/4/sector-4-shooter.png",
+    import.meta.url,
+  ).href,
+  "sector-5-straight": new URL(
+    "../../assets/sectors/5/sector-5-straight.png",
+    import.meta.url,
+  ).href,
+  "sector-5-zigzag": new URL(
+    "../../assets/sectors/5/sector-5-zigzag.png",
+    import.meta.url,
+  ).href,
+  "sector-5-shooter": new URL(
+    "../../assets/sectors/5/sector-5-shooter.png",
+    import.meta.url,
+  ).href,
+  "sector-6-straight": new URL(
+    "../../assets/sectors/6/sector-6-straight.png",
+    import.meta.url,
+  ).href,
+  "sector-6-zigzag": new URL(
+    "../../assets/sectors/6/sector-6-zigzag.png",
+    import.meta.url,
+  ).href,
+  "sector-6-shooter": new URL(
+    "../../assets/sectors/6/sector-6-shooter.png",
+    import.meta.url,
+  ).href,
+  "boss-1": new URL("../../assets/sectors/1/boss-1.png", import.meta.url).href,
+  "boss-2": new URL("../../assets/sectors/2/boss-2.png", import.meta.url).href,
+  "boss-3": new URL("../../assets/sectors/3/boss-3.png", import.meta.url).href,
+  "boss-4": new URL("../../assets/sectors/4/boss-4.png", import.meta.url).href,
+  "boss-5": new URL("../../assets/sectors/5/boss-5.png", import.meta.url).href,
+  "boss-6": new URL("../../assets/sectors/6/boss-6.png", import.meta.url).href,
 };
 
 /** Return the faction sprite key for an enemy class in the active sector. */
