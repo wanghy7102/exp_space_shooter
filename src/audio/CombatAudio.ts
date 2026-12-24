@@ -62,6 +62,7 @@ export class CombatAudio {
     button.addEventListener("click", toggle);
 
     return combineUnsubscribes([
+      this.soundtrack.connect(loop),
       this.connectCues(loop),
       () => {
         window.removeEventListener("keydown", activate, true);

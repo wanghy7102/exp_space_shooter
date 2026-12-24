@@ -169,6 +169,9 @@ test("fires repeatedly while held and clears held keys on blur", async ({
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 500)),
   );
+  // Skip launch with a complete tap between ticks, then measure the combat hull.
+  await page.keyboard.press("ArrowDown");
+  await page.clock.runFor(40);
   const fireStart = await readPlayerBounds(page);
 
   // Two shots should separate before the third is due.
@@ -262,6 +265,9 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await page.clock.pauseAt(
       new Date(await page.evaluate(() => Date.now() + 500)),
     );
+    // Anchor the gunner script to combat time, regardless of launch progress.
+    await page.keyboard.press("ArrowDown");
+    await page.clock.runFor(500);
     await dodgeAndClearWave(page, waveNumber);
     await page.clock.resume();
 
@@ -283,6 +289,10 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await expect(lives).toHaveText("3");
     await expect(remaining).toHaveText("6");
     await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
+    // Wait for the launch camera to settle before checking held-key drift.
+    await expect
+      .poll(async () => (await readPlayerBounds(page))?.minY ?? 0)
+      .toBeGreaterThan(520);
     const afterRetry = await readPlayerBounds(page);
     expect(await countCyanBandsAbove(page, afterRetry!.minY - 6)).toBe(0);
     await page.waitForTimeout(200);

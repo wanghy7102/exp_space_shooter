@@ -235,7 +235,16 @@ test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and sust
   ).toBeNull();
   // Advance to Wave 6 and verify upgrade persists + held Space fires repeatedly.
   await expect(page.getByTestId("soundtrack")).toHaveJSProperty("paused", true);
+  expect(
+    await page
+      .getByTestId("soundtrack")
+      .evaluate((a: HTMLAudioElement) => a.playbackRate),
+  ).toBeGreaterThan(1.09);
   await flyToModule(page, "ArrowLeft");
+  await expect(page.getByTestId("soundtrack")).toHaveJSProperty(
+    "playbackRate",
+    0.97,
+  );
   await expect(page.getByTestId("soundtrack")).toHaveJSProperty(
     "paused",
     false,

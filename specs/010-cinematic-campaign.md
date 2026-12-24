@@ -28,6 +28,14 @@ Defeat clears escorts, pickups and shots. Freeze combat timers and silence the s
 
 Retain version 1 saves. Until collection, interruption leaves the previous checkpoint intact. After the last boss, finish the destruction sequence, grant the Vanguard Emblem and save victory without offering another upgrade. A simultaneous fatal hit still wins over boss defeat.
 
+## M10
+
+A new campaign starts with a two-second departure. Hold enemy spawning and combat timers until departure ends. Pause freezes launch. A movement or fire command skips the remaining sequence and applies on the first combat tick. Continue bypasses launch. Reduced motion keeps the ship still and omits the moving rails and trails.
+
+Show short in-field guidance for controls, the first cannon upgrade drop, the satellite warning and the first boss. Each prompt appears once and fades within three seconds of play. Keep combat sprites above the text.
+
+Adapt the [existing music](003-audio.md) to the first sector. Preserve the quiet M9 reward interval. Picking a reward leads directly into a cooler sky with a one-second streak effect behind the ship. Flight and combat remain active. Continuing into the second sector shows the same sky without replaying the crossing.
+
 ## First sector and expansion
 
 - Launch with a skippable cinematic and contextual hints that fade. Keep encounters continuous. Introduce rows, diagonals and V formations from above and both sides, then breakaway dives and cooperating squadrons.

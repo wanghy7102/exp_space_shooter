@@ -1,3 +1,4 @@
+import { connectFlight } from "./Flight";
 import { connectBossEffects, drawBossDamage } from "./BossEffects";
 import { drawPlayerAuras } from "./playerAuras";
 import type Phaser from "phaser";
@@ -59,19 +60,21 @@ export class GameRenderer {
   connect(loop: EventLoop<Events>, scene: Phaser.Scene): Unsubscribe {
     const margins = document.getElementById("margin-stars");
     const effects = scene.add.graphics();
+    const flight = connectFlight(loop, scene, () => this.motion.reduced);
     const ships = new ShipSprites(scene);
     // Later enemy allocations stay beneath the combat indicators.
     const graphics = scene.add.graphics().setDepth(1);
     const button = document.querySelector<HTMLButtonElement>("#motion-toggle");
     return combineUnsubscribes([
       button ? this.motion.connect(button) : () => undefined,
+      flight.disconnect,
       this.subscribe(loop),
       connectBossEffects(loop, scene, () => this.motion.reduced),
       loop.on("present", () => {
         if (margins)
           margins.style.transform =
             "translateY(" + this.combatEffects.marginOffsetPx + "px)";
-        this.drawFrame(scene, effects, graphics, ships);
+        this.drawFrame(scene, effects, graphics, ships, flight.launching());
       }),
       () => scene.cameras?.main?.setScroll(0, 0),
     ]);
@@ -187,12 +190,17 @@ export class GameRenderer {
     effects: Phaser.GameObjects.Graphics,
     graphics: Phaser.GameObjects.Graphics,
     ships: ShipSprites,
+    launching: boolean,
   ): void {
     this.applyCameraShake(scene);
     effects.clear();
     graphics.clear();
     this.combatEffects.drawStars(effects);
     this.drawExplosions(effects);
+    if (launching) {
+      ships.showPlayer(undefined, 0);
+      return;
+    }
     if (this.player && this.player.lives > 0) {
       this.combatEffects.drawThrusterPlume(
         effects,
@@ -203,6 +211,10 @@ export class GameRenderer {
     ships.showBoss(this.boss);
     ships.showEnemies(this.enemies);
     ships.showPlayer(this.player, this.playerOpacity());
+    this.drawIndicators(graphics);
+  }
+  /** Draw combat feedback above ship sprites in impact order. */
+  private drawIndicators(graphics: Phaser.GameObjects.Graphics) {
     if (this.boss) {
       drawBossDamage(graphics, this.boss);
       drawBossWarning(graphics, this.boss, this.motion.reduced);
