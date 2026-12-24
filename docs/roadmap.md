@@ -116,10 +116,15 @@ These are starting proposals for review. They do not change approved mechanics.
 2. Introduce the [unstable satellite](../specs/001-gameplay.md#m8--formation-tactics). Check damage, interception priority, scoring, pause and reduced motion in simulation and Chromium.
 3. Reuse the tactics across the campaign. Sector-specific art and hazard variants remain in the expansion.
 
-## After M8
+## M9 · Boss battles
+
+1. Test [three phases](../specs/010-cinematic-campaign.md#m9) and two destructible cannons on each boss, including sustained plasma fire.
+2. Verify chained explosions, cleared hazards, quiet time and keyboard collection of a single reward in Chromium.
+3. Check old saves, interruption, automatic progression and victory after the sixth boss.
+
+## After M9
 
 Use the [campaign spec](../specs/010-cinematic-campaign.md) to review the following proposed milestones separately.
 
-- M9 — Boss phases, destruction, collectible choices and checkpoint compatibility.
 - M10 — Review a complete first sector with launch, hints, dynamic music and a playable transition.
 - M11 — Expand the reviewed experience to all six sectors.

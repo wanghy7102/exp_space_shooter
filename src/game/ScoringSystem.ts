@@ -17,6 +17,7 @@ export interface ScoringSystemOptions {
  * calculations. Deduplicates kills, hit projectiles, and wave bonus settlements.
  */
 export class ScoringSystem {
+  private intermission = false;
   private score: number;
   private lives: number;
   private comboMultiplier = 1;
@@ -44,6 +45,7 @@ export class ScoringSystem {
         this.activeBossId = bossId;
       }),
       loop.on("boss:defeated", () => {
+        this.intermission = true;
         this.activeBossId = undefined;
       }),
       loop.on("enemy:escaped", () => {
@@ -80,6 +82,7 @@ export class ScoringSystem {
 
   /** Reset per-wave accuracy, escape, and damage tracking while keeping score and combo. */
   private resetWaveCounters(): void {
+    this.intermission = false;
     this.waveShotsFired = 0;
     this.waveHitProjectiles.clear();
     this.waveDamageTaken = 0;
@@ -122,6 +125,7 @@ export class ScoringSystem {
 
   /** Count down the combo window and reset the multiplier once it expires. */
   private tickCombo(loop: EventLoop<Events>): void {
+    if (this.intermission) return;
     if (this.comboTimerTicks <= 0) return;
     this.comboTimerTicks -= 1;
     if (this.comboTimerTicks === 0 && this.comboMultiplier !== 1) {

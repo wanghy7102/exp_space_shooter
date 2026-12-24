@@ -10,7 +10,7 @@ import {
   checkpointStorageKey,
   type StorageLike,
 } from "../../src/storage/CheckpointStorage";
-import { createTestWorld } from "../helpers/world";
+import { collectReward, createTestWorld } from "../helpers/world";
 
 /** Create an in-memory StorageLike fake with optional read/write failure toggles. */
 function createMemoryStorage(initial?: Record<string, string>) {
@@ -284,7 +284,7 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
     expect(bossFight.snapshot.score?.comboMultiplier).toBe(2);
   });
 
-  it("emits score:bonusesSettled, upgrade:granted, checkpoint:save, and checkpoint:saved strictly before run:ended", () => {
+  it("emits score:bonusesSettled, upgrade:granted, checkpoint:save, and checkpoint:saved strictly before wave:start", () => {
     const fake = createMemoryStorage();
     const world = createTestWorld({
       startWave: 5,
@@ -297,7 +297,7 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
         event.type === "upgrade:granted" ||
         event.type === "checkpoint:save" ||
         event.type === "checkpoint:saved" ||
-        event.type === "run:ended"
+        event.type === "wave:start"
       ) {
         order.push(event.type);
       }
@@ -323,15 +323,16 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
           damage: boss.maxHp,
         });
       }
-      if (world.snapshot.status === "wave-clear") break;
+      if (world.snapshot.status === "destroying") break;
     }
 
+    collectReward(world, 5);
     expect(order).toEqual([
       "score:bonusesSettled",
       "upgrade:granted",
       "checkpoint:save",
       "checkpoint:saved",
-      "run:ended",
+      "wave:start",
     ]);
 
     const raw = fake.data.get(checkpointStorageKey);
@@ -372,6 +373,7 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
     world.loop.on("checkpoint:error", ({ message }) => errors.push(message));
     fake.setFailSet(true);
     world.loop.emit({ type: "wave:cleared", waveNumber: 10, isBossWave: true });
+    collectReward(world, 10);
 
     expect(errors).toHaveLength(1);
     expect(JSON.parse(fake.data.get(checkpointStorageKey) ?? "{}")).toEqual(
@@ -462,6 +464,7 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
       isBossWave: true,
     });
 
+    collectReward(wave10, 10);
     const saved = new CheckpointStorage(fake.storage).load().checkpoint;
     expect(saved).toEqual({
       version: 1,
@@ -473,7 +476,6 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
 
     // Advance into wave 11 after finalizing wave 10 and lose the last life.
     wave10.loop.emit({ type: "finalizeOutcome" });
-    wave10.loop.emit({ type: "campaign:nextWave" });
     wave10.stepTicks(1);
     expect(wave10.snapshot.wave?.waveNumber).toBe(11);
     wave10.loop.emit({ type: "player:hit", source: "enemy" });

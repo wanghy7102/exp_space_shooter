@@ -1,3 +1,4 @@
+import { connectBossEffects, drawBossDamage } from "./BossEffects";
 import { drawPlayerAuras } from "./playerAuras";
 import type Phaser from "phaser";
 import { drawSatellite } from "./satellite";
@@ -65,6 +66,7 @@ export class GameRenderer {
     return combineUnsubscribes([
       button ? this.motion.connect(button) : () => undefined,
       this.subscribe(loop),
+      connectBossEffects(loop, scene, () => this.motion.reduced),
       loop.on("present", () => {
         if (margins)
           margins.style.transform =
@@ -202,6 +204,7 @@ export class GameRenderer {
     ships.showEnemies(this.enemies);
     ships.showPlayer(this.player, this.playerOpacity());
     if (this.boss) {
+      drawBossDamage(graphics, this.boss);
       drawBossWarning(graphics, this.boss, this.motion.reduced);
       this.combatEffects.drawBossBar(graphics, this.boss, this.motion.reduced);
     }

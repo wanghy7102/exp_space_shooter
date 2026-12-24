@@ -50,8 +50,8 @@ function closestThreat(
 ): ProjectileSnapshot | undefined {
   let closest: ProjectileSnapshot | undefined;
   for (const shot of shots) {
-    if (shot.owner !== "enemy" || shot.y < 240 || shot.y > 600) continue;
-    if (Math.abs(shot.x - playerX) > 75) continue;
+    if (shot.owner !== "enemy" || shot.y < 474 || shot.y > 582) continue;
+    if (Math.abs(shot.x - playerX) > 46) continue;
     if (!closest || shot.y > closest.y) closest = shot;
   }
   return closest;

@@ -48,14 +48,43 @@ export const pickupConfig = {
   escapeY: viewport.height + pickupHeight / 2,
 } as const;
 
+export const rewardModules = [
+  {
+    x: 96,
+    label: "DAMAGE",
+    tiers: [
+      "plasma-core-1",
+      "plasma-core-2",
+      "plasma-core-3",
+      "plasma-core-4",
+      "plasma-core-5",
+    ],
+  },
+  {
+    x: 240,
+    label: "SHIELD",
+    tiers: ["aegis-capacitor", "aegis-2", "aegis-3", "aegis-4", "aegis-5"],
+  },
+  {
+    x: 384,
+    label: "SPEED",
+    tiers: [
+      "thruster-boost-1",
+      "thruster-2",
+      "thruster-3",
+      "thruster-4",
+      "thruster-5",
+    ],
+  },
+] as const;
+export const aftermath = {
+  burstTicks: 78,
+  quietTicks: 42,
+  moduleY: 340,
+  radius: 36,
+} as const;
 export type UpgradeId =
-  | "plasma-core-1"
-  | "thruster-boost-1"
-  | "plasma-core-2"
-  | "aegis-capacitor"
-  | "plasma-core-3"
-  | "vanguard-emblem";
-
+  (typeof rewardModules)[number]["tiers"][number] | "vanguard-emblem";
 export interface UpgradeSpec {
   readonly id: UpgradeId;
   readonly name: string;
@@ -63,7 +92,7 @@ export interface UpgradeSpec {
   readonly bossWave: number;
 }
 
-/** Provisional M2 permanent boss upgrade rewards (one granted per boss wave). */
+/** Original v1 campaign order for legacy fixtures and completion. */
 export const upgradeCatalog: readonly UpgradeSpec[] = [
   {
     id: "plasma-core-1",
@@ -103,18 +132,12 @@ export const upgradeCatalog: readonly UpgradeSpec[] = [
   },
 ] as const;
 
-/** Look up the permanent upgrade granted by defeating a given boss wave. */
-export function upgradeForBossWave(
-  waveNumber: number,
-): UpgradeSpec | undefined {
-  return upgradeCatalog.find((entry) => entry.bossWave === waveNumber);
-}
-
 /** Check whether a string is a valid permanent upgrade identifier. */
 export function isUpgradeId(value: unknown): value is UpgradeId {
   return (
     typeof value === "string" &&
-    upgradeCatalog.some((entry) => entry.id === value)
+    (value === "vanguard-emblem" ||
+      rewardModules.some((module) => module.tiers.some((id) => id === value)))
   );
 }
 
@@ -133,12 +156,10 @@ export interface ComputedPlayerStats {
 /** Provisional M2 upgrade scaling constants. */
 export const upgradeScaling = {
   damageUpgradeIds: [
-    "plasma-core-1",
-    "plasma-core-2",
-    "plasma-core-3",
+    ...rewardModules[0].tiers,
     "vanguard-emblem",
   ] as readonly UpgradeId[],
-  thrusterSpeedMultiplier: 1.15,
+  speedBonusPerTier: 0.15,
   plasmaCore1ExtraHalfWidthPx: 1,
   plasmaCore3ExtraHalfWidthPx: 3, // total extra half-width over base shot width
   aegisExtraInvulnerabilityTicks: 30, // +0.5 s
@@ -166,11 +187,13 @@ export function computePlayerStats(
   for (const id of upgradeScaling.damageUpgradeIds) {
     if (owned.has(id)) damageBonus += 1;
   }
-  const hasThruster = owned.has("thruster-boost-1");
-  const hasAegis = owned.has("aegis-capacitor");
-  const speedMultiplier = hasThruster
-    ? upgradeScaling.thrusterSpeedMultiplier
-    : 1;
+  const speedLevels = rewardModules[2].tiers.filter((id) =>
+    owned.has(id),
+  ).length;
+  const shieldLevels = rewardModules[1].tiers.filter((id) =>
+    owned.has(id),
+  ).length;
+  const speedMultiplier = 1 + speedLevels * upgradeScaling.speedBonusPerTier;
 
   return {
     shotDamage: 1 + damageBonus + (tempOverchargeActive ? 1 : 0),
@@ -181,13 +204,13 @@ export function computePlayerStats(
     moveSpeedPxPerTick: playerConfig.speedPxPerTick * speedMultiplier,
     invulnerabilityDurationTicks:
       playerConfig.invulnerabilityDurationTicks +
-      (hasAegis ? upgradeScaling.aegisExtraInvulnerabilityTicks : 0),
+      shieldLevels * upgradeScaling.aegisExtraInvulnerabilityTicks,
     shieldPickupDurationTicks:
       pickupConfig.shieldDurationTicks +
-      (hasAegis ? upgradeScaling.aegisExtraShieldPickupTicks : 0),
+      shieldLevels * upgradeScaling.aegisExtraShieldPickupTicks,
     piercingShots: owned.has("plasma-core-2") || owned.has("plasma-core-3"),
-    hasBossEntryShield: hasAegis,
-    hasThrusterBoost: hasThruster,
+    hasBossEntryShield: shieldLevels > 0,
+    hasThrusterBoost: speedLevels > 0,
   };
 }
 
@@ -215,6 +238,11 @@ const bossHalfHeight = bossHeight / 2;
 /** Provisional M2 boss geometry and patrol tuning (rates per 60 Hz tick). */
 export const bossConfig = {
   width: bossWidth,
+  cannonOffset: 72,
+  cannonInnerEdge: 46,
+  cannonHealthFraction: 0.18,
+  stageCooldown: { 1: 1, 2: 0.75, 3: 0.42 } as const,
+  stageSpeed: { 1: 1, 2: 1.15, 3: 1.35 } as const,
   // Inset the contact box to ignore sparse wing tips and engine glow.
   hitHalfWidth: Math.round(bossHalfWidth * 0.875),
   hitHalfHeight: Math.round(bossHalfHeight * 0.875),

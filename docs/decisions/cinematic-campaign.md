@@ -32,4 +32,4 @@ Use the existing opening encounter and one boss in Chromium. Check portrait and 
 
 - Tune firing cadence, hitboxes, projectile scale, durations and drop rates in playtests. The suggested ten-second weapon duration is provisional.
 - The six proposed locations and individual hazards are examples. Finalize each pairing when designing its sector.
-- Before changing saves, define compatibility with existing checkpoints, interruption during reward selection and the final boss reward or victory sequence.
+- [M9](../../specs/010-cinematic-campaign.md#m9) keeps version 1 checkpoints, saves on collection and awards the completion emblem after the final destruction sequence.

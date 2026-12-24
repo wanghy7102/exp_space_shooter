@@ -1,9 +1,6 @@
-import { playerConfig, projectileConfig } from "../config";
-import {
-  bossConfig,
-  type BossAttackPattern,
-  type BossWaveSpec,
-} from "../config/campaign";
+import { fireCurrentPattern } from "../utils/bossVolley";
+import { playerConfig } from "../config";
+import { bossConfig, type BossWaveSpec } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -14,6 +11,10 @@ import type { BossSnapshot, Events } from "../events/types";
 type BossPhase = "entering" | "patrol" | "telegraph";
 
 interface BossRecord {
+  stage: 1 | 2 | 3;
+  shielded: boolean;
+  leftHp: number;
+  rightHp: number;
   readonly id: number;
   readonly waveNumber: number;
   readonly spec: BossWaveSpec;
@@ -25,38 +26,6 @@ interface BossRecord {
   phaseTimerTicks: number;
   patternIndex: number;
   ageTicks: number;
-}
-
-/** Return the unit vector from origin to target, defaulting straight down. */
-function aimUnitVector(
-  originX: number,
-  originY: number,
-  targetX: number,
-  targetY: number,
-): { readonly x: number; readonly y: number } {
-  const dx = targetX - originX;
-  const dy = targetY - originY;
-  const distance = Math.hypot(dx, dy);
-  if (distance === 0) return { x: 0, y: 1 };
-  return { x: dx / distance, y: dy / distance };
-}
-
-/** Rotate a 2D vector by `angleRad` radians. */
-function rotateVector(
-  vx: number,
-  vy: number,
-  angleRad: number,
-): { readonly x: number; readonly y: number } {
-  const cos = Math.cos(angleRad);
-  const sin = Math.sin(angleRad);
-  return { x: vx * cos - vy * sin, y: vx * sin + vy * cos };
-}
-
-/** Map spread pattern names to odd projectile counts. */
-function spreadCountFor(pattern: BossAttackPattern): number {
-  if (pattern === "spread-3") return 3;
-  if (pattern === "spread-5") return 5;
-  return 7;
 }
 
 /**
@@ -83,8 +52,8 @@ export class Boss {
       }),
       loop.on("move", () => this.step(loop)),
       loop.on("collectColliders", () => this.emitCollider(loop)),
-      loop.on("collision:playerShotHitEnemy", ({ enemyId, damage }) =>
-        this.applyDamage(loop, enemyId, damage),
+      loop.on("collision:playerShotHitEnemy", ({ enemyId, damage, x }) =>
+        this.applyDamage(loop, enemyId, damage, x),
       ),
       loop.on("render", () =>
         loop.emit({ type: "render:boss", boss: this.createSnapshot() }),
@@ -105,6 +74,10 @@ export class Boss {
       x: bossConfig.spawnX,
       y: bossConfig.spawnY,
       hp: spec.maxHp,
+      stage: 1,
+      shielded: true,
+      leftHp: Math.ceil(spec.maxHp * bossConfig.cannonHealthFraction),
+      rightHp: Math.ceil(spec.maxHp * bossConfig.cannonHealthFraction),
       dirX: 1,
       phase: "entering",
       phaseTimerTicks: spec.attackCooldownTicks,
@@ -123,8 +96,8 @@ export class Boss {
       boss.y += bossConfig.enterSpeedPxPerTick;
       if (boss.y >= bossConfig.patrolY) {
         boss.y = bossConfig.patrolY;
-        boss.phase = "patrol";
-        boss.phaseTimerTicks = boss.spec.attackCooldownTicks;
+        boss.phase = "telegraph";
+        boss.phaseTimerTicks = boss.spec.telegraphTicks;
       }
       return;
     }
@@ -139,15 +112,21 @@ export class Boss {
       return;
     }
 
-    this.fireCurrentPattern(loop, boss);
+    boss.shielded = false;
+    fireCurrentPattern(loop, boss, this.targetX, this.targetY);
     boss.patternIndex = (boss.patternIndex + 1) % boss.spec.patterns.length;
     boss.phase = "patrol";
-    boss.phaseTimerTicks = boss.spec.attackCooldownTicks;
+    boss.phaseTimerTicks = Math.ceil(
+      boss.spec.attackCooldownTicks * bossConfig.stageCooldown[boss.stage],
+    );
   }
 
   /** Sweep the boss horizontally between clamped bounds with optional vertical bobbing. */
   private advancePatrol(boss: BossRecord): void {
-    boss.x += boss.dirX * boss.spec.patrolSpeedPxPerTick;
+    boss.x +=
+      boss.dirX *
+      boss.spec.patrolSpeedPxPerTick *
+      bossConfig.stageSpeed[boss.stage];
     if (boss.x <= bossConfig.minX) {
       boss.x = bossConfig.minX;
       boss.dirX = 1;
@@ -165,71 +144,15 @@ export class Boss {
     }
   }
 
-  /** Emit the projectile volley for the boss's active attack pattern. */
-  private fireCurrentPattern(loop: EventLoop<Events>, boss: BossRecord): void {
-    const pattern = boss.spec.patterns[boss.patternIndex] ?? "spread-3";
-    const muzzleY =
-      boss.y + bossConfig.halfHeight + projectileConfig.enemy.halfHeight;
-    const speed = boss.spec.shotSpeedPxPerTick;
-
-    if (pattern === "aimed-burst-2" || pattern === "aimed-burst-3") {
-      const count = pattern === "aimed-burst-2" ? 2 : 3;
-      this.fireAimedBurst(loop, boss.x, muzzleY, speed, count);
-      return;
-    }
-
-    const count = spreadCountFor(pattern);
-    const halfSpan = (count - 1) / 2;
-    for (let i = 0; i < count; i++) {
-      const angle = (i - halfSpan) * bossConfig.spreadAngleStepRad;
-      const dir = rotateVector(0, 1, angle);
-      loop.emit({
-        type: "projectile:spawn",
-        owner: "enemy",
-        x: boss.x,
-        y: muzzleY,
-        vx: dir.x * speed,
-        vy: dir.y * speed,
-      });
-    }
-  }
-
-  /** Emit a narrow aimed volley directed at the player's last known position. */
-  private fireAimedBurst(
-    loop: EventLoop<Events>,
-    originX: number,
-    originY: number,
-    speed: number,
-    count: number,
-  ): void {
-    const aim = aimUnitVector(originX, originY, this.targetX, this.targetY);
-    const halfSpan = (count - 1) / 2;
-    for (let i = 0; i < count; i++) {
-      const offset = i - halfSpan;
-      const dir = rotateVector(
-        aim.x,
-        aim.y,
-        offset * bossConfig.aimedBurstSpreadRad,
-      );
-      loop.emit({
-        type: "projectile:spawn",
-        owner: "enemy",
-        x: originX + offset * bossConfig.aimedBurstOffsetPx,
-        y: originY,
-        vx: dir.x * speed,
-        vy: dir.y * speed,
-      });
-    }
-  }
-
-  /** Emit the boss collider once it enters the visible playfield. */
+  /** Expose one hull segment at a time so even a piercing volley cannot skip the next warning. */
   private emitCollider(loop: EventLoop<Events>): void {
     const boss = this.boss;
-    if (!boss || boss.y + bossConfig.halfHeight <= 0) return;
+    if (!boss || boss.shielded) return;
+    const reservedHull = Math.floor(((3 - boss.stage) * boss.spec.maxHp) / 3);
     loop.emit({
       type: "collider:enemy",
       enemyId: boss.id,
-      hp: boss.hp,
+      hp: boss.hp - reservedHull,
       box: {
         x: boss.x,
         y: boss.y,
@@ -239,16 +162,41 @@ export class Boss {
     });
   }
 
+  /** Track wing damage and trigger a full warning when the attack changes. */
+  private damageBattery(boss: BossRecord, x: number, damage: number) {
+    const offset = x - boss.x;
+    if (Math.abs(offset) >= bossConfig.cannonInnerEdge) {
+      const side = offset < 0 ? "leftHp" : "rightHp";
+      boss[side] = Math.max(0, boss[side] - damage);
+    }
+    // Crossing a third of hull health brings the next warning forward, never skips it.
+    const stage =
+      boss.hp * 3 <= boss.spec.maxHp
+        ? 3
+        : boss.hp * 3 <= 2 * boss.spec.maxHp
+          ? 2
+          : 1;
+    if (stage !== boss.stage && boss.phase !== "entering") {
+      boss.shielded = true;
+      boss.phase = "telegraph";
+      boss.phaseTimerTicks = boss.spec.telegraphTicks;
+    }
+    boss.stage = stage;
+  }
   /** Reduce boss HP and clear state before emitting defeat to block duplicate lethal hits. */
   private applyDamage(
     loop: EventLoop<Events>,
     enemyId: number,
     damage: number,
+    x?: number,
   ): void {
     const boss = this.boss;
     if (!boss || boss.id !== enemyId) return;
     boss.hp -= Math.max(1, damage);
-    if (boss.hp > 0) return;
+    if (boss.hp > 0) {
+      this.damageBattery(boss, x ?? boss.x, damage);
+      return;
+    }
 
     this.boss = undefined;
     loop.emit({
@@ -285,6 +233,10 @@ export class Boss {
       y: boss.y,
       hp: Math.max(0, boss.hp),
       maxHp: boss.spec.maxHp,
+      shielded: boss.shielded,
+      stage: boss.stage,
+      leftHp: boss.leftHp,
+      rightHp: boss.rightHp,
       telegraphing,
       telegraphProgress: Math.min(1, Math.max(0, telegraphProgress)),
       entering: boss.phase === "entering",

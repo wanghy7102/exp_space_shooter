@@ -6,15 +6,15 @@ The third unprotected hit ends play. [Continue](001-gameplay.md#approved-boss-ch
 
 ## Proposed screen flow
 
-| From                 | Action                  | Result                                                                                           |
-| -------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| Title                | New campaign            | Start wave 1 with three lives and no upgrades. Confirm before replacing saved progress.          |
-| Playing              | Escape or loss of focus | Pause combat and timers, clear held keys and focus Resume.                                       |
-| Pause                | Resume                  | Return to play. Require fresh input before firing.                                               |
-| Wave clear (boss)    | Advance                 | Show score breakdown, resolve the boss reward and save the boss checkpoint before the next wave. |
-| Wave clear (regular) | Seamless advance        | Settle bonuses without interrupting play or announcing the next wave.                            |
-| Game over            | Continue                | Resume after the last completed boss. Hide Continue without a valid unfinished checkpoint.       |
-| Game over or victory | Return to title         | Stop the session and release input and audio subscriptions.                                      |
+| From                 | Action                  | Result                                                                                        |
+| -------------------- | ----------------------- | --------------------------------------------------------------------------------------------- |
+| Title                | New campaign            | Start wave 1 with three lives and no upgrades. Confirm before replacing saved progress.       |
+| Playing              | Escape or loss of focus | Pause combat and timers, clear held keys and focus Resume.                                    |
+| Pause                | Resume                  | Return to play. Require fresh input before firing.                                            |
+| Wave clear (boss)    | Fly into one module     | Show the bonus breakdown, then save the choice and continue. The final boss leads to victory. |
+| Wave clear (regular) | Seamless advance        | Settle bonuses without interrupting play or announcing the next wave.                         |
+| Game over            | Continue                | Resume after the last completed boss. Hide Continue without a valid unfinished checkpoint.    |
+| Game over or victory | Return to title         | Stop the session and release input and audio subscriptions.                                   |
 
 Use visible keyboard focus, explicit labels, arrow keys or Tab to move and Enter to select. Explain unavailable saves without trapping the player. Test each route in Chromium, including invalid saves and repeated pause cycles.
 

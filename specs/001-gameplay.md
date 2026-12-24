@@ -22,7 +22,7 @@ Collect weapon modules and temporary specials under the [M7 rules](010-cinematic
 
 ## Approved boss checkpoints
 
-Save progress after every boss victory, including the permanent upgrade just earned. Continuing restores the saved upgrades and starts the next wave. The final checkpoint records campaign completion.
+Save progress when the pilot collects an [M9 boss reward](010-cinematic-campaign.md#m9). Continuing restores the saved upgrades and starts the next wave. The final checkpoint records campaign completion.
 
 After game over, continuing from a boss checkpoint restores three lives and the saved loadout. The [score](006-scoring.md) resets to zero.
 

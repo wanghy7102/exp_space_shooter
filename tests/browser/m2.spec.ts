@@ -123,6 +123,11 @@ async function fightBossWithKeyboard(
   expected: string,
   maxSteps = 220,
 ) {
+  // Keep the dodge interval independent of tracing and browser load.
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 100)),
+  );
+  let lastBossX = 240;
   let heldKey: "ArrowLeft" | "ArrowRight" | null = null;
   const setMove = async (next: "ArrowLeft" | "ArrowRight" | null) => {
     if (heldKey === next) return;
@@ -147,7 +152,10 @@ async function fightBossWithKeyboard(
         else
           desired = radar.threatX >= radar.playerX ? "ArrowLeft" : "ArrowRight";
       } else if (radar.playerX !== null && radar.bossX !== null) {
-        const diff = radar.bossX - radar.playerX;
+        // Lead the sweeping hull to account for upward projectile travel.
+        const lead = Math.sign(radar.bossX - lastBossX) * 65;
+        const diff =
+          Math.max(165, Math.min(315, radar.bossX + lead)) - radar.playerX;
         if (diff > 20) desired = "ArrowRight";
         else if (diff < -20) desired = "ArrowLeft";
       } else if (radar.playerX !== null && radar.targetX !== null) {
@@ -155,15 +163,31 @@ async function fightBossWithKeyboard(
         desired = radar.targetX < 240 ? "ArrowRight" : "ArrowLeft";
       }
 
+      lastBossX = radar.bossX ?? lastBossX;
       await setMove(desired);
-      await page.waitForTimeout(45);
+      await page.clock.runFor(64);
     }
   } finally {
     await page.keyboard.up("Space");
     await setMove(null);
+    await page.clock.resume();
   }
 }
 
+/** Approach one of the two outside modules with real keyboard events. */
+async function flyToModule(page: Page, key: "ArrowLeft" | "ArrowRight") {
+  await expect(page.getByTestId("run-status")).toHaveText("choosing");
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 500)),
+  );
+  await page.keyboard.down(key);
+  await page.clock.runFor(600);
+  await page.keyboard.up(key);
+  await page.keyboard.down("ArrowUp");
+  await page.clock.runFor(900);
+  await page.keyboard.up("ArrowUp");
+  await page.clock.resume();
+}
 test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and sustains upgraded fire", async ({
   page,
 }) => {
@@ -203,13 +227,19 @@ test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and sust
     )
     .toBe(true);
 
-  await fightBossWithKeyboard(page, status, "wave-clear", 240);
-  await expect(status).toHaveText("wave-clear", { timeout: 10_000 });
-  await expect(page.getByTestId("upgrades-count")).toHaveText("1");
-  await expect(page.getByTestId("bonus-breakdown")).toBeVisible();
-
+  await fightBossWithKeyboard(page, status, "destroying", 240);
+  await expect(status).toHaveText("choosing");
+  await expect(page.getByTestId("upgrades-count")).toHaveText("0");
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), storageKey),
+  ).toBeNull();
   // Advance to Wave 6 and verify upgrade persists + held Space fires repeatedly.
-  await page.getByTestId("next-wave-button").click();
+  await expect(page.getByTestId("soundtrack")).toHaveJSProperty("paused", true);
+  await flyToModule(page, "ArrowLeft");
+  await expect(page.getByTestId("soundtrack")).toHaveJSProperty(
+    "paused",
+    false,
+  );
   await expect(page.getByTestId("wave-number")).toHaveText("6 / 30");
   await expect(page.getByTestId("upgrades-count")).toHaveText("1");
   await expect(status).toHaveText("playing");
@@ -236,7 +266,7 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
 
   const status = page.getByTestId("run-status");
 
-  // Step 1: Defeat Boss 10 (Twin Striker) cleanly and verify checkpoint persistence with both upgrades.
+  await page.clock.install(); // Step 1: Defeat Boss 10 (Twin Striker) cleanly and verify checkpoint persistence with both upgrades.
   await page.goto(
     "./?wave=10&weaponLevel=4&lives=3&score=1250&upgrades=1&autostart=1",
   );
@@ -247,8 +277,8 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
   await expect(page.getByTestId("boss-name")).toContainText("Twin Striker", {
     timeout: 8_000,
   });
-  await fightBossWithKeyboard(page, status, "wave-clear", 260);
-  await expect(status).toHaveText("wave-clear", { timeout: 10_000 });
+  await fightBossWithKeyboard(page, status, "destroying", 260);
+  await flyToModule(page, "ArrowRight");
   await expect(page.getByTestId("upgrades-count")).toHaveText("2");
 
   const rawSave = await page.evaluate(
@@ -334,6 +364,7 @@ test("M2c: defeating Boss 6 on Wave 30 grants final reward, saves completion, an
   page.on("pageerror", (e) => errors.push(e.message));
 
   const status = page.getByTestId("run-status");
+  await page.clock.install();
   let won = false;
 
   for (let attempt = 0; attempt < 3 && !won; attempt++) {
@@ -345,6 +376,8 @@ test("M2c: defeating Boss 6 on Wave 30 grants final reward, saves completion, an
     );
     await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
     await fightBossWithKeyboard(page, status, "victory", 320);
+    if ((await status.textContent()) === "destroying")
+      await expect(status).toHaveText("victory");
     won = (await status.textContent()) === "victory";
   }
 

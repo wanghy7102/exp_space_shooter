@@ -45,6 +45,7 @@ export class ProjectilePool {
   /** Subscribe to spawn, move, collision, consumption, wave start, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      loop.on("boss:aftermath", () => this.projectiles.clear()),
       loop.on("wave:start", ({ seamless }) => {
         if (!seamless) this.projectiles.clear();
       }),

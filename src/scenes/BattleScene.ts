@@ -134,8 +134,7 @@ function trackWaveResetState(loop: EventLoop<Events>, start: StartConfig) {
     }),
   ]);
   const shouldConfirmWaveReset = (): boolean =>
-    latestStatus === "wave-clear" ||
-    (latestWave > 1 && latestStatus === "playing");
+    latestWave > 1 && latestStatus === "playing";
   return { unsub, shouldConfirmWaveReset };
 }
 
@@ -158,7 +157,6 @@ function wireAdapters(
     new GameRenderer().connect(loop, scene),
     new HudAdapter().connect(loop, {
       onRetry: () => restartWith("new"),
-      onNextWave: () => loop.emit({ type: "campaign:nextWave" }),
       onContinue: () => restartWith("continue"),
       onTitle: () => restartWith("title"),
     }),

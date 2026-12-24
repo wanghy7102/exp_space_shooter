@@ -133,7 +133,9 @@ describe("Frame partition determinism", () => {
           },
         },
       });
-      for (let block = 0; block < 40; block++) {
+      for (let block = 0; block < 60; block++) {
+        if (block === 44) world.loop.emit({ type: "input:move", x: -1, y: 0 });
+        if (block === 50) world.loop.emit({ type: "input:move", x: 0, y: -1 });
         if (block === 4) {
           world.loop.emit({
             type: "pickup:spawn",
@@ -181,7 +183,8 @@ describe("Frame partition determinism", () => {
 
     expect(sixtyHz).toEqual(coarse);
     expect(uneven).toEqual(coarse);
-    expect(coarse.status).toBe("wave-clear");
+    expect(coarse.status).toBe("playing");
+    expect(coarse.wave).toBe(6);
     expect(coarse.checkpoint?.completedBossWave).toBe(5);
     expect(coarse.upgrades).toEqual(["plasma-core-1"]);
   });

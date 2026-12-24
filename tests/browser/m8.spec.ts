@@ -1,32 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 test.use({ baseURL: "http://127.0.0.1:4174" });
 
-/** Inspect the relay's distinctive amber outline or orange reactor in the rendered lane. */
-async function marker(
-  page: Page,
-  color: number,
-  area: [number, number, number, number] = [173, 112, 44, 200],
-) {
-  return page.locator("canvas").evaluate(
-    (canvas: HTMLCanvasElement, { rgb, area }) => {
-      const pixels = canvas.getContext("2d")?.getImageData(...area).data;
-      if (!pixels) return 0;
-      let count = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        if (
-          pixels[i] === rgb >> 16 &&
-          pixels[i + 1] === ((rgb >> 8) & 255) &&
-          pixels[i + 2] === (rgb & 255)
-        )
-          count++;
-      }
-      return count;
-    },
-    { rgb: color, area },
-  );
-}
-
+import { marker } from "./marker";
 for (const reducedMotion of ["reduce", "no-preference"] as const) {
   test(
     "warns, freezes, and lets a single shot destroy the satellite and nearby formation with " +

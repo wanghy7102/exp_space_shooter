@@ -16,6 +16,18 @@ Each special lasts ten seconds of active simulation. Recollection refreshes that
 
 Version 1 checkpoints optionally store weaponLevel from 0 to 4. Missing means single cannon. Save the current stage and remaining boss upgrades after the reward, excluding temporary effects. A life loss never edits the previous save.
 
+## M9
+
+Each boss enters shielded. A warning precedes its opening volley. At two-thirds and one-third hull the shield returns until the new attack launches. The second phase adds aimed wing guns. Hits on either wing damage both its gun and the hull. Destroyed guns stay dark and stop firing. The final phase accelerates patrol and fires seven-shot fans alongside surviving guns.
+
+Defeat clears escorts, pickups and shots. Freeze combat timers and silence the soundtrack during 78 ticks of chained explosions, 42 quiet ticks and untimed selection. Show the bonus breakdown and three modules inside the playfield. Steer into one to continue automatically. Each choice supports five tiers.
+
+- Damage adds one point per shot and resets on life loss.
+- Shield adds half a second of hit protection and two seconds of pickup shield per tier. The first tier also grants a shield on boss entry.
+- Speed adds 15% of base ship and projectile speed per tier.
+
+Retain version 1 saves. Until collection, interruption leaves the previous checkpoint intact. After the last boss, finish the destruction sequence, grant the Vanguard Emblem and save victory without offering another upgrade. A simultaneous fatal hit still wins over boss defeat.
+
 ## First sector and expansion
 
 - Launch with a skippable cinematic and contextual hints that fade. Keep encounters continuous. Introduce rows, diagonals and V formations from above and both sides, then breakaway dives and cooperating squadrons.
@@ -26,4 +38,4 @@ Version 1 checkpoints optionally store weaponLevel from 0 to 4. Missing means si
 
 ## Verification
 
-Simulate drops, expiry, hazard damage, boss phase boundaries and single reward collection. Verify in Chromium that launch can be skipped, warnings remain readable with reduced motion, and music falls quiet before selection. Test checkpoint reload before and after collection once interruption rules are approved. See the open details in the decision record.
+Simulate drops, expiry, hazard damage, boss phase boundaries and single reward collection. Verify in Chromium that launch can be skipped, warnings remain readable with reduced motion, and music falls quiet before selection. Test checkpoint reload before and after collection.

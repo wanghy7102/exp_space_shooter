@@ -12,7 +12,7 @@ import {
   checkpointStorageKey,
   type StorageLike,
 } from "../../src/storage/CheckpointStorage";
-import { createTestWorld } from "../helpers/world";
+import { collectReward, createTestWorld } from "../helpers/world";
 
 /** Create a simple in-memory storage fake for checkpoint persistence tests. */
 function createMemoryStorage() {
@@ -59,6 +59,7 @@ function clearCurrentWave(
     }
   }
   world.render();
+  if (expectedWave % 5 === 0) collectReward(world, expectedWave);
   return guard;
 }
 
@@ -108,10 +109,6 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
       clearCurrentWave(world, expectedWave);
       if (expectedWave === 30) {
         expect(world.snapshot.status).toBe("victory");
-      } else if (expectedWave % 5 === 0) {
-        expect(world.snapshot.status).toBe("wave-clear");
-        world.loop.emit({ type: "campaign:nextWave" });
-        world.render();
       } else {
         expect(world.snapshot.status).toBe("playing");
         expect(world.snapshot.wave?.waveNumber).toBe(expectedWave + 1);
@@ -137,8 +134,6 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
     expect(world.snapshot.checkpoint?.canContinue).toBe(false);
 
     // No path may advance past wave 30 into wave 31.
-    world.loop.emit({ type: "campaign:nextWave" });
-    world.loop.emit({ type: "campaign:nextWave" });
     world.render();
     expect(world.snapshot.wave?.waveNumber).toBe(30);
     expect(world.snapshot.status).toBe("victory");
@@ -158,8 +153,12 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
       granted.push(upgradeId),
     );
 
-    // Let escorts spawn and clear them, then wait until Boss 6 enters the visible playfield.
-    for (let tick = 1; tick <= 160; tick++) {
+    let defeats = 0;
+    world.loop.on("boss:defeated", () => {
+      defeats++;
+    });
+    // Reach the last exposed segment before testing simultaneous lethal hits.
+    for (let tick = 1; tick <= 350; tick++) {
       world.stepTicks(1);
       for (const enemy of world.snapshot.enemies) {
         world.loop.emit({
@@ -169,7 +168,15 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
           damage: enemy.hp,
         });
       }
-      if (world.snapshot.boss && world.snapshot.boss.y > 0) break;
+      const target = world.snapshot.boss;
+      if (!target || target.shielded) continue;
+      if (target.stage === 3) break;
+      world.loop.emit({
+        type: "collision:playerShotHitEnemy",
+        projectileId: tick,
+        enemyId: target.id,
+        damage: Math.ceil(target.maxHp / 3),
+      });
     }
 
     const boss = world.snapshot.boss;
@@ -197,6 +204,7 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
 
     world.stepTicks(1);
     expect(world.snapshot.status).toBe("game-over");
+    expect(defeats).toBe(1);
     expect(granted).toEqual([]);
     expect(fake.data.get(checkpointStorageKey)).toBeUndefined();
   });
@@ -230,8 +238,6 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
         expect(ticksToClear).toBeLessThan(900);
         if (waveNumber === 30) {
           expect(world.snapshot.status).toBe("victory");
-        } else if (waveNumber % 5 === 0) {
-          expect(world.snapshot.status).toBe("wave-clear");
         } else {
           expect(world.snapshot.status).toBe("playing");
           expect(world.snapshot.wave?.waveNumber).toBe(waveNumber + 1);
@@ -247,10 +253,6 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
           expect(world.snapshot.player?.tempShieldTicks).toBe(0);
         }
         expect(world.snapshot.player?.tempOverchargeTicks).toBe(0);
-        if (waveNumber < endWave && waveNumber % 5 === 0) {
-          world.loop.emit({ type: "campaign:nextWave" });
-          world.render();
-        }
       }
       expect(stats.shotDamage).toBeGreaterThanOrEqual(2);
     }
