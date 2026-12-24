@@ -122,9 +122,14 @@ These are starting proposals for review. They do not change approved mechanics.
 2. Verify chained explosions, cleared hazards, quiet time and keyboard collection of a single reward in Chromium.
 3. Check old saves, interruption, automatic progression and victory after the sixth boss.
 
-## After M9
+## M10 · First sector
+
+1. Verify the [opening sequence](../specs/010-cinematic-campaign.md#m10), pause, skip and fading guidance with and without reduced motion.
+2. Check soundtrack changes during launch, formation combat, the boss and the quiet reward interval.
+3. Fly into a module and continue shooting through the transition. Resume a checkpoint directly in the new environment.
+
+## After M10
 
 Use the [campaign spec](../specs/010-cinematic-campaign.md) to review the following proposed milestones separately.
 
-- M10 — Review a complete first sector with launch, hints, dynamic music and a playable transition.
 - M11 — Expand the reviewed experience to all six sectors.

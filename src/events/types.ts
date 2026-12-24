@@ -47,6 +47,7 @@ export type {
 
 export type Events = {
   // Ordered simulation and frame phases.
+  "render:launch": { type: "render:launch"; progress: number };
   advance: { type: "advance" };
   spawn: { type: "spawn" };
   move: { type: "move" };

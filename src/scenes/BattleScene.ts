@@ -39,9 +39,10 @@ function wireDomain(
   start: StartConfig,
   loadResult: CheckpointLoadResult,
   storage: CheckpointStorage,
+  launch: boolean,
 ) {
   return [
-    scheduleTicks(loop, start.initialStatus === "playing"),
+    scheduleTicks(loop, start.initialStatus === "playing", launch),
     new WaveDirector({ startWave: start.startWave }).connect(loop),
     new ScoringSystem({
       initialScore: start.initialScore,
@@ -200,7 +201,7 @@ export class BattleScene extends Phaser.Scene {
     this.addBackdrop();
     const disconnect = combineUnsubscribes([
       connectBattleProbe(loop, this.game.canvas),
-      ...wireDomain(loop, start, loadResult, storage),
+      ...wireDomain(loop, start, loadResult, storage, data?.mode === "new"),
       resetState.unsub,
       ...wireAdapters(loop, this, start, restartWith),
     ]);
