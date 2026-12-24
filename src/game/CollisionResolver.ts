@@ -7,14 +7,24 @@ import {
 import type {
   ColliderBox,
   Events,
+  HazardKind,
   PickupKind,
   ProjectileOwner,
 } from "../events/types";
+
+interface SatelliteCandidate {
+  readonly box: ColliderBox;
+  readonly kind: HazardKind;
+  readonly hp: number;
+  readonly blastRadius: number;
+  readonly damage: number;
+}
 
 interface EnemyCandidate {
   readonly enemyId: number;
   readonly box: ColliderBox;
   readonly hp: number;
+  readonly isBoss?: boolean;
 }
 
 interface ProjectileCandidate {
@@ -61,7 +71,7 @@ function boxesOverlap(a: ColliderBox, b: ColliderBox): boolean {
  * collision outcomes during `resolveCollisions`.
  */
 export class CollisionResolver {
-  private satellite?: ColliderBox;
+  private satellite?: SatelliteCandidate;
   private playerBox: ColliderBox | undefined;
   private readonly enemies: EnemyCandidate[] = [];
   private readonly playerProjectiles: ProjectileCandidate[] = [];
@@ -72,9 +82,18 @@ export class CollisionResolver {
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("collectColliders", () => this.resetCandidates()),
-      loop.on("collider:satellite", ({ box }) => {
-        this.satellite = box;
-      }),
+      loop.on(
+        "collider:satellite",
+        ({ box, kind, hp, blastRadius, damage }) => {
+          this.satellite = {
+            box,
+            kind: kind ?? "satellite",
+            hp: Math.max(1, hp ?? 1),
+            blastRadius: blastRadius ?? satelliteConfig.blastRadius,
+            damage: damage ?? satelliteConfig.damage,
+          };
+        },
+      ),
       loop.on("collider:player", ({ box }) => {
         this.playerBox = box;
       }),
@@ -113,34 +132,67 @@ export class CollisionResolver {
     this.resolvePlayerPickups(loop);
   }
 
-  /** A direct shot disarms contact first. Apply splash before matching the remaining bolts. */
+  /**
+   * Match overlapping player shots against the active hazard first. Multi-HP
+   * hazards absorb shots before detonating (consuming each colliding bolt,
+   * including piercing shots, per M8 interception rules); destroying one
+   * applies radial splash damage to nearby regular enemies.
+   */
   private resolveSatellite(loop: EventLoop<Events>): void {
-    const box = this.satellite;
-    if (!box) return;
+    const hazard = this.satellite;
+    if (!hazard) return;
+    const { box, kind, blastRadius, damage: blastDamage } = hazard;
     const { x, y } = box;
-    const index = this.playerProjectiles.findIndex((shot) =>
-      boxesOverlap(shot.box, box),
-    );
-    if (index < 0) {
-      if (this.playerBox && boxesOverlap(this.playerBox, box)) {
-        loop.emit({ type: "satellite:destroyed", x, y });
-        loop.emit({ type: "player:hit", source: "satellite" });
+    let remainingHp = hazard.hp;
+
+    for (let i = 0; i < this.playerProjectiles.length;) {
+      const shot = this.playerProjectiles[i];
+      if (!shot || !boxesOverlap(shot.box, box)) {
+        i += 1;
+        continue;
       }
+      this.playerProjectiles.splice(i, 1);
+      const { projectileId } = shot;
+      loop.emit({ type: "projectile:consume", projectileId });
+      remainingHp -= Math.max(1, shot.damage);
+      if (remainingHp > 0) {
+        loop.emit({
+          type: "satellite:damaged",
+          damage: Math.max(1, shot.damage),
+          projectileId,
+        });
+        continue;
+      }
+      loop.emit({
+        type: "satellite:destroyed",
+        x,
+        y,
+        projectileId,
+        kind,
+        blastRadius,
+      });
+      this.applyHazardBlast(loop, x, y, blastRadius, blastDamage);
       return;
     }
-    const shot = this.playerProjectiles.splice(index, 1)[0];
-    if (!shot) return;
-    const { projectileId } = shot;
-    loop.emit({ type: "projectile:consume", projectileId });
-    loop.emit({ type: "satellite:destroyed", x, y, projectileId });
-    // Update this phase's candidates too. Fleet reactions drain after this handler.
+
+    if (this.playerBox && boxesOverlap(this.playerBox, box)) {
+      loop.emit({ type: "satellite:destroyed", x, y, kind, blastRadius });
+      loop.emit({ type: "player:hit", source: "satellite" });
+    }
+  }
+
+  /** Damage nearby regular enemies (skipping bosses) and update candidate HP immediately. */
+  private applyHazardBlast(
+    loop: EventLoop<Events>,
+    x: number,
+    y: number,
+    blastRadius: number,
+    blastDamage: number,
+  ): void {
     for (const [i, enemy] of this.enemies.entries()) {
-      if (
-        Math.hypot(enemy.box.x - x, enemy.box.y - y) >
-        satelliteConfig.blastRadius
-      )
-        continue;
-      const damage = Math.min(enemy.hp, satelliteConfig.damage);
+      if (enemy.isBoss) continue;
+      if (Math.hypot(enemy.box.x - x, enemy.box.y - y) > blastRadius) continue;
+      const damage = Math.min(enemy.hp, blastDamage);
       loop.emit({
         type: "collision:blastHitEnemy",
         enemyId: enemy.enemyId,

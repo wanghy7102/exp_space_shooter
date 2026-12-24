@@ -11,6 +11,7 @@ import {
   type BossWaveSpec,
   type WaveDefinition,
 } from "../config/campaign";
+import { getSectorTheme } from "../config/sectorThemes";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -29,6 +30,7 @@ export interface WaveDirectorOptions {
  */
 export class WaveDirector {
   private waveNumber = 1;
+  private sector = 1;
   private schedule: readonly EnemySpawnSpec[] = [];
   private bossSpec: BossWaveSpec | null = null;
   private bossSpawned = false;
@@ -85,6 +87,7 @@ export class WaveDirector {
   /** Reset wave tracking state for the supplied wave definition. */
   private loadCustomWave(wave: WaveDefinition): void {
     this.waveNumber = wave.waveNumber;
+    this.sector = wave.sector;
     this.schedule = wave.enemies;
     this.bossSpec = wave.boss;
     this.bossSpawned = false;
@@ -103,6 +106,7 @@ export class WaveDirector {
     if (lead?.path && this.elapsedTicks === lead.tick) {
       loop.emit({
         type: "satellite:incoming",
+        kind: getSectorTheme(this.sector).hazard,
         x:
           viewport.width / 2 +
           (this.waveNumber % 2 === 0 ? -1 : 1) * satelliteConfig.laneOffset,
@@ -201,6 +205,7 @@ export class WaveDirector {
       type: "render:wave",
       wave: {
         waveNumber: this.waveNumber,
+        sector: this.sector,
         totalWaves: campaignConfig.totalWaves,
         incomingSide: this.incomingSide(),
         isBossWave: this.bossSpec !== null,

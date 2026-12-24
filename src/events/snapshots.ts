@@ -1,5 +1,6 @@
 import type { EnemyKind, PickupKind } from "../config";
 import type { UpgradeId } from "../config/campaign";
+import type { HazardKind } from "../config/hazards";
 
 export type AxisInput = -1 | 0 | 1;
 export type ProjectileOwner = "player" | "enemy";
@@ -79,9 +80,19 @@ export interface ProjectileSnapshot {
   readonly pierce?: boolean;
 }
 
+export interface SatelliteSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly warningTicks: number;
+  readonly kind: HazardKind;
+  readonly hp: number;
+  readonly maxHp: number;
+}
+
 export interface WaveSnapshot {
   readonly incomingSide?: "left" | "right";
   readonly waveNumber: number;
+  readonly sector: number;
   readonly totalWaves: number;
   readonly isBossWave: boolean;
   readonly totalEnemies: number;

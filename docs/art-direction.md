@@ -20,5 +20,8 @@ Authoritative requirements and M3 decisions live in [specs/002-visual-design.md]
 All assets are original project creations committed in git (no third-party copyrighted art):
 
 - `src/rendering/deep-space.jpg` — original generated ringed planet & nebula backdrop (`946f62e`).
+- `src/rendering/backdrops/sector-2.jpg`–`sector-6.jpg` — original generated 720×960 dark-center deep-space backdrops for Sectors 2–6 (M11).
 - `src/rendering/ships/player.png`, `straight.png`, `zigzag.png`, `shooter.png`, `boss-1.png`–`boss-6.png` — original generated spacecraft sprites (`c82140e`).
+- `src/rendering/ships/sector-2-{straight,zigzag,shooter}.png`, `sector-3-{straight,zigzag,shooter}.png`, `sector-4-straight.png`, `sector-5-zigzag.png` — original generated faction enemy sprites (M11, 144 px max dimension, transparent RGBA PNG).
+- `src/rendering/ships/sector-4-{zigzag,shooter}.png`, `sector-5-{straight,shooter}.png`, `sector-6-{straight,zigzag,shooter}.png` — deterministic faction palette-graded derivatives of the generated M11 enemy hulls (M11, pending optional bespoke replacement when image-generation quota resets).
 - `src/audio/deep-space.wav` — original Sound-generated 24 kHz stereo hybrid orchestral/electronic soundtrack (`e495ccf`); combat cues synthesized via Web Audio in `src/audio/CombatAudio.ts` (`946f62e`).

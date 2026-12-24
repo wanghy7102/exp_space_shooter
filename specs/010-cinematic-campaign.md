@@ -36,6 +36,16 @@ Show short in-field guidance for controls, the first cannon upgrade drop, the sa
 
 Adapt the [existing music](003-audio.md) to the first sector. Preserve the quiet M9 reward interval. Picking a reward leads directly into a cooler sky with a one-second streak effect behind the ship. Flight and combat remain active. Continuing into the second sector shows the same sky without replaying the crossing.
 
+## M11
+
+Expand the reviewed first-sector experience across all six sectors while preserving version 1 checkpoint compatibility and Sector 1's existing baseline:
+
+- Give Sectors 2–6 bespoke deep-space backdrop artwork (`src/rendering/backdrops/sector-2.jpg`–`sector-6.jpg`) and faction-matched enemy sprites (`src/rendering/ships/sector-{2..6}-{straight,zigzag,shooter}.png`), preserving Sector 1's `deep-space.jpg` and original enemy ships. Keep center playfields dark so enemy shots, amber warnings, and reward markers stay high-contrast.
+- Run distinct telegraphed interactive hazards across all six sectors on a shared hazard contract (`satellite`, `cryo-mine`, `arc-beacon`, `fuel-barge`, `rift-core`, `solar-relay`). Each hazard warns for one second of active play, freezes on pause, clears on `boss:aftermath` and `wave:start`, can be shot to detonate against nearby regular enemies without harming the pilot, and preserves Sector 1 `satellite` behavior identically. Multi-HP hazards (`fuel-barge`, `solar-relay`) absorb damage until depleted before detonating.
+- Seamless boss-reward transitions into Sectors 2–6 switch the backdrop immediately and play a one-second sector-themed crossing streak effect (omitted when continuing directly from a checkpoint or under reduced motion).
+- Apply distinct adaptive soundtrack envelopes across all six sectors on the existing looping recording, preserving M10 Sector 1 rates and Sector 2 arrival rate while ensuring waves 7–30 switch cleanly between arrival, cruise, combat, boss, and critical mixes.
+- Fold in M11-relevant architectural fixes: key `rewardModules` by track ID with complete human-readable names for all 16 upgrades, pass `sector` on `boss:defeated` for wreck sprite lookup, fix `wave > 6` soundtrack selection, and share domain wiring through `connectDomainWorld`.
+
 ## First sector and expansion
 
 - Launch with a skippable cinematic and contextual hints that fade. Keep encounters continuous. Introduce rows, diagonals and V formations from above and both sides, then breakaway dives and cooperating squadrons.

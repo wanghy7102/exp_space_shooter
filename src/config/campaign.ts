@@ -6,8 +6,24 @@ import {
   type PickupKind,
 } from "../config";
 import { allWaveDefinitions, type WaveDefinition } from "./sectors";
+import {
+  getRewardModule,
+  rewardModules,
+  upgradeNames,
+  type RewardModuleSpec,
+  type RewardTrackId,
+  type UpgradeId,
+} from "./upgrades";
 
-export type { WaveDefinition };
+export {
+  getRewardModule,
+  rewardModules,
+  upgradeNames,
+  type RewardModuleSpec,
+  type RewardTrackId,
+  type UpgradeId,
+  type WaveDefinition,
+};
 
 /** Campaign structural parameters (approved 30-wave, 6-boss structure). */
 export const campaignConfig = {
@@ -48,43 +64,12 @@ export const pickupConfig = {
   escapeY: viewport.height + pickupHeight / 2,
 } as const;
 
-export const rewardModules = [
-  {
-    x: 96,
-    label: "DAMAGE",
-    tiers: [
-      "plasma-core-1",
-      "plasma-core-2",
-      "plasma-core-3",
-      "plasma-core-4",
-      "plasma-core-5",
-    ],
-  },
-  {
-    x: 240,
-    label: "SHIELD",
-    tiers: ["aegis-capacitor", "aegis-2", "aegis-3", "aegis-4", "aegis-5"],
-  },
-  {
-    x: 384,
-    label: "SPEED",
-    tiers: [
-      "thruster-boost-1",
-      "thruster-2",
-      "thruster-3",
-      "thruster-4",
-      "thruster-5",
-    ],
-  },
-] as const;
 export const aftermath = {
   burstTicks: 78,
   quietTicks: 42,
   moduleY: 340,
   radius: 36,
 } as const;
-export type UpgradeId =
-  (typeof rewardModules)[number]["tiers"][number] | "vanguard-emblem";
 export interface UpgradeSpec {
   readonly id: UpgradeId;
   readonly name: string;
@@ -156,7 +141,7 @@ export interface ComputedPlayerStats {
 /** Provisional M2 upgrade scaling constants. */
 export const upgradeScaling = {
   damageUpgradeIds: [
-    ...rewardModules[0].tiers,
+    ...getRewardModule("damage").tiers,
     "vanguard-emblem",
   ] as readonly UpgradeId[],
   speedBonusPerTier: 0.15,
@@ -166,12 +151,12 @@ export const upgradeScaling = {
   aegisExtraShieldPickupTicks: 120, // +2.0 s
 } as const;
 
-/** Return bonus projectile half-width granted by plasma core upgrades. */
-function computeExtraHalfWidth(owned: ReadonlySet<UpgradeId>): number {
-  if (owned.has("plasma-core-3")) {
+/** Return bonus projectile half-width granted by owned damage-track tiers. */
+function computeExtraHalfWidth(damageLevels: number): number {
+  if (damageLevels >= 3) {
     return upgradeScaling.plasmaCore3ExtraHalfWidthPx;
   }
-  if (owned.has("plasma-core-1")) {
+  if (damageLevels >= 1) {
     return upgradeScaling.plasmaCore1ExtraHalfWidthPx;
   }
   return 0;
@@ -187,10 +172,13 @@ export function computePlayerStats(
   for (const id of upgradeScaling.damageUpgradeIds) {
     if (owned.has(id)) damageBonus += 1;
   }
-  const speedLevels = rewardModules[2].tiers.filter((id) =>
+  const damageLevels = getRewardModule("damage").tiers.filter((id) =>
     owned.has(id),
   ).length;
-  const shieldLevels = rewardModules[1].tiers.filter((id) =>
+  const speedLevels = getRewardModule("speed").tiers.filter((id) =>
+    owned.has(id),
+  ).length;
+  const shieldLevels = getRewardModule("shield").tiers.filter((id) =>
     owned.has(id),
   ).length;
   const speedMultiplier = 1 + speedLevels * upgradeScaling.speedBonusPerTier;
@@ -198,7 +186,7 @@ export function computePlayerStats(
   return {
     shotDamage: 1 + damageBonus + (tempOverchargeActive ? 1 : 0),
     shotHalfWidth:
-      projectileConfig.player.halfWidth + computeExtraHalfWidth(owned),
+      projectileConfig.player.halfWidth + computeExtraHalfWidth(damageLevels),
     shotSpeedPxPerTick:
       projectileConfig.player.speedPxPerTick * speedMultiplier,
     moveSpeedPxPerTick: playerConfig.speedPxPerTick * speedMultiplier,
@@ -208,7 +196,7 @@ export function computePlayerStats(
     shieldPickupDurationTicks:
       pickupConfig.shieldDurationTicks +
       shieldLevels * upgradeScaling.aegisExtraShieldPickupTicks,
-    piercingShots: owned.has("plasma-core-2") || owned.has("plasma-core-3"),
+    piercingShots: damageLevels >= 2,
     hasBossEntryShield: shieldLevels > 0,
     hasThrusterBoost: speedLevels > 0,
   };

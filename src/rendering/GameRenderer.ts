@@ -50,6 +50,7 @@ export class GameRenderer {
   private shakeAmplitudePx = 0;
   private player: PlayerSnapshot | undefined;
   private enemies: readonly EnemySnapshot[] = [];
+  private sector = 1;
   private incomingSide?: "left" | "right";
   private satellite: Events["render:satellite"]["satellite"];
   private boss: BossSnapshot | undefined;
@@ -84,9 +85,11 @@ export class GameRenderer {
   private subscribe(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       this.subscribeSnapshots(loop),
-      loop.on("satellite:destroyed", ({ x, y, projectileId }) => {
+      loop.on("satellite:destroyed", ({ x, y, projectileId, blastRadius }) => {
         const radius =
-          projectileId === undefined ? 30 : satelliteConfig.blastRadius;
+          projectileId === undefined
+            ? 30
+            : (blastRadius ?? satelliteConfig.blastRadius);
         this.explosions.push({ x, y, radius, age: 0 });
       }),
       loop.on("enemy:killed", ({ x, y, isBoss }) => {
@@ -125,6 +128,7 @@ export class GameRenderer {
     return combineUnsubscribes([
       loop.on("render:wave", ({ wave }) => {
         this.incomingSide = wave.incomingSide;
+        this.sector = wave.sector;
       }),
       loop.on("render:satellite", ({ satellite }) => {
         this.satellite = satellite;
@@ -209,7 +213,7 @@ export class GameRenderer {
       );
     }
     ships.showBoss(this.boss);
-    ships.showEnemies(this.enemies);
+    ships.showEnemies(this.enemies, this.sector);
     ships.showPlayer(this.player, this.playerOpacity());
     this.drawIndicators(graphics);
   }

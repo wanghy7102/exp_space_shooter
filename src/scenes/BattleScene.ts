@@ -1,24 +1,18 @@
-import { Satellite } from "../entities/Satellite";
 import Phaser from "phaser";
 import { viewport } from "../config";
+import { campaignConfig } from "../config/campaign";
 import { CombatAudio } from "../audio/CombatAudio";
-import { Boss } from "../entities/Boss";
-import { EnemyFleet } from "../entities/EnemyFleet";
-import { PickupPool } from "../entities/PickupPool";
-import { Player } from "../entities/Player";
-import { ProjectilePool } from "../entities/ProjectilePool";
 import { combineUnsubscribes, EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
-import { CheckpointSystem } from "../game/CheckpointSystem";
-import { CollisionResolver } from "../game/CollisionResolver";
+import { connectDomainWorld } from "../game/createDomainWorld";
 import { GameSession } from "../game/GameSession";
-import { RunState } from "../game/RunState";
-import { ScoringSystem } from "../game/ScoringSystem";
-import { scheduleTicks } from "../game/TickScheduler";
-import { UpgradeSystem } from "../game/UpgradeSystem";
-import { WaveDirector } from "../game/WaveDirector";
 import { connectNavigation } from "../input/NavigationAdapter";
 import { KeyboardAdapter } from "../input/KeyboardAdapter";
+import {
+  backdropKeyFor,
+  backdropUrlFor,
+  preloadBackdrops,
+} from "../rendering/Backdrops";
 import { GameRenderer } from "../rendering/GameRenderer";
 import { connectBattleProbe } from "../rendering/BattleProbe";
 import { preloadShipSprites } from "../rendering/ShipSprites";
@@ -41,34 +35,18 @@ function wireDomain(
   storage: CheckpointStorage,
   launch: boolean,
 ) {
-  return [
-    scheduleTicks(loop, start.initialStatus === "playing", launch),
-    new WaveDirector({ startWave: start.startWave }).connect(loop),
-    new ScoringSystem({
-      initialScore: start.initialScore,
-      initialLives: start.initialLives,
-    }).connect(loop),
-    new UpgradeSystem(start.initialUpgrades, start.initialWeaponLevel).connect(
-      loop,
-    ),
-    new CheckpointSystem(loadResult.checkpoint, loadResult.error).connect(loop),
-    storage.connect(loop),
-    new CollisionResolver().connect(loop),
-    new RunState({
-      initialWave: start.startWave,
-      initialStatus: start.initialStatus,
-    }).connect(loop),
-    new Player({
-      initialLives: start.initialLives,
-      initialUpgrades: start.initialUpgrades,
-      initialWeaponLevel: start.initialWeaponLevel,
-    }).connect(loop),
-    new EnemyFleet().connect(loop),
-    new Satellite().connect(loop),
-    new Boss().connect(loop),
-    new PickupPool().connect(loop),
-    new ProjectilePool().connect(loop),
-  ];
+  return connectDomainWorld(loop, {
+    startWave: start.startWave,
+    initialStatus: start.initialStatus,
+    initialLives: start.initialLives,
+    initialScore: start.initialScore,
+    initialUpgrades: start.initialUpgrades,
+    initialWeaponLevel: start.initialWeaponLevel,
+    initialCheckpoint: loadResult.checkpoint,
+    initialStorageError: loadResult.error,
+    launch,
+    storageConnector: (eventLoop) => storage.connect(eventLoop),
+  });
 }
 
 /** Attach combat cues when the shared audio control is available. */
@@ -171,13 +149,10 @@ function wireAdapters(
 export class BattleScene extends Phaser.Scene {
   private session?: GameSession;
 
-  /** Load the backdrop and ship artwork before the campaign scene starts. */
+  /** Load the sector backdrops and ship artwork before the campaign scene starts. */
   preload(): void {
     preloadShipSprites(this);
-    this.load.image(
-      "deep-space",
-      new URL("../rendering/deep-space.jpg", import.meta.url).href,
-    );
+    preloadBackdrops(this);
   }
 
   /** Build a fresh EventLoop world and register cleanup for scene restart/shutdown. */
@@ -198,10 +173,14 @@ export class BattleScene extends Phaser.Scene {
       resetState.shouldConfirmWaveReset,
     );
 
-    this.addBackdrop();
+    const initialSector = Math.ceil(
+      start.startWave / campaignConfig.bossInterval,
+    );
+    const backdrop = this.addBackdrop(initialSector);
     const disconnect = combineUnsubscribes([
       connectBattleProbe(loop, this.game.canvas),
-      ...wireDomain(loop, start, loadResult, storage, data?.mode === "new"),
+      this.connectBackdrop(loop, backdrop, initialSector),
+      wireDomain(loop, start, loadResult, storage, data?.mode === "new"),
       resetState.unsub,
       ...wireAdapters(loop, this, start, restartWith),
     ]);
@@ -213,12 +192,40 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Scale the static art to the logical playfield. */
-  private addBackdrop(): void {
-    this.add
-      .image(0, 0, "deep-space")
+  /** Scale the active sector art to the logical playfield. */
+  private addBackdrop(sector: number): Phaser.GameObjects.Image {
+    return this.add
+      .image(0, 0, backdropKeyFor(sector))
       .setOrigin(0)
       .setDisplaySize(viewport.width, viewport.height);
+  }
+
+  /** Swap canvas and outer-margin backdrops immediately when entering a new sector. */
+  private connectBackdrop(
+    loop: EventLoop<Events>,
+    backdrop: Phaser.GameObjects.Image,
+    initialSector: number,
+  ): () => void {
+    let activeSector = initialSector;
+    const setMargin = (sector: number) => {
+      document.body.style.backgroundImage = `linear-gradient(#02091c88, #02091ccc), url("${backdropUrlFor(sector)}")`;
+    };
+    setMargin(initialSector);
+    const unsub = loop.on("render:wave", ({ wave }) => {
+      if (wave.sector === activeSector) return;
+      activeSector = wave.sector;
+      const key = backdropKeyFor(wave.sector);
+      if (this.textures.exists(key)) {
+        backdrop
+          .setTexture(key)
+          .setDisplaySize(viewport.width, viewport.height);
+      }
+      setMargin(wave.sector);
+    });
+    return () => {
+      unsub();
+      document.body.style.backgroundImage = "";
+    };
   }
 
   /** Pass elapsed frame milliseconds across the fixed-timestep simulation boundary. */

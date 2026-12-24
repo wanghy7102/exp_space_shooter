@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { playerConfig, viewport } from "../config";
+import { computePlayerStats } from "../config/campaign";
 import type { BossSnapshot, PlayerSnapshot } from "../events/types";
 
 // Palette carefully avoids player hull cyan (0x72ebd9 ±20) so M1 canvas scanners stay clean.
@@ -132,7 +133,7 @@ export class CombatEffects {
     player: PlayerSnapshot,
     reducedMotion: boolean,
   ): void {
-    const boosted = player.upgrades.includes("thruster-boost-1");
+    const boosted = computePlayerStats(player.upgrades, false).hasThrusterBoost;
     const baseLen = boosted ? 18 : 12;
     const flicker = reducedMotion ? 0 : (this.plumeTick % 4) * 2.2;
     const len = baseLen + flicker;

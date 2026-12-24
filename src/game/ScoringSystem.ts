@@ -54,17 +54,16 @@ export class ScoringSystem {
       loop.on("projectile:spawn", ({ owner }) => {
         if (owner === "player") this.waveShotsFired += 1;
       }),
+      loop.on("satellite:damaged", ({ projectileId }) => {
+        if (projectileId !== undefined)
+          this.waveHitProjectiles.add(projectileId);
+      }),
       loop.on("satellite:destroyed", ({ projectileId }) => {
         if (projectileId !== undefined)
           this.waveHitProjectiles.add(projectileId);
       }),
       loop.on("collision:playerShotHitEnemy", ({ projectileId, enemyId }) => {
-        this.waveHitProjectiles.add(projectileId);
-        // Keep active combos alive while landing hits on a boss.
-        if (enemyId === this.activeBossId && this.comboTimerTicks > 0) {
-          this.comboTimerTicks = scoringConfig.comboWindowTicks;
-          this.emitUpdated(loop);
-        }
+        this.recordEnemyHit(loop, projectileId, enemyId);
       }),
       loop.on("enemy:killed", ({ enemyId, kind, isBoss }) =>
         this.scoreKill(loop, enemyId, kind, Boolean(isBoss)),
@@ -78,6 +77,19 @@ export class ScoringSystem {
       ),
       loop.on("render", () => this.emitSnapshot(loop)),
     ]);
+  }
+
+  /** Track hit accuracy and refresh active combos when hitting the boss. */
+  private recordEnemyHit(
+    loop: EventLoop<Events>,
+    projectileId: number,
+    enemyId: number,
+  ): void {
+    this.waveHitProjectiles.add(projectileId);
+    if (enemyId === this.activeBossId && this.comboTimerTicks > 0) {
+      this.comboTimerTicks = scoringConfig.comboWindowTicks;
+      this.emitUpdated(loop);
+    }
   }
 
   /** Reset per-wave accuracy, escape, and damage tracking while keeping score and combo. */

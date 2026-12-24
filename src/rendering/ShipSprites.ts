@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { enemyConfig, playerConfig } from "../config";
 import { bossConfig } from "../config/campaign";
+import { clampSectorNumber } from "../config/sectorThemes";
 import type {
   BossSnapshot,
   EnemySnapshot,
@@ -16,11 +17,46 @@ const bossTextures = [
   "boss-6",
 ] as const;
 
-const textureUrls = {
+/** Return the preloaded Phaser texture key for a sector boss (clamped 1..6). */
+export function bossTextureKey(sector: number): string {
+  return bossTextures[clampSectorNumber(sector) - 1] ?? bossTextures[0];
+}
+
+const textureUrls: Readonly<Record<string, string>> = {
   player: new URL("./ships/player.png", import.meta.url).href,
   straight: new URL("./ships/straight.png", import.meta.url).href,
   zigzag: new URL("./ships/zigzag.png", import.meta.url).href,
   shooter: new URL("./ships/shooter.png", import.meta.url).href,
+  "sector-2-straight": new URL("./ships/sector-2-straight.png", import.meta.url)
+    .href,
+  "sector-2-zigzag": new URL("./ships/sector-2-zigzag.png", import.meta.url)
+    .href,
+  "sector-2-shooter": new URL("./ships/sector-2-shooter.png", import.meta.url)
+    .href,
+  "sector-3-straight": new URL("./ships/sector-3-straight.png", import.meta.url)
+    .href,
+  "sector-3-zigzag": new URL("./ships/sector-3-zigzag.png", import.meta.url)
+    .href,
+  "sector-3-shooter": new URL("./ships/sector-3-shooter.png", import.meta.url)
+    .href,
+  "sector-4-straight": new URL("./ships/sector-4-straight.png", import.meta.url)
+    .href,
+  "sector-4-zigzag": new URL("./ships/sector-4-zigzag.png", import.meta.url)
+    .href,
+  "sector-4-shooter": new URL("./ships/sector-4-shooter.png", import.meta.url)
+    .href,
+  "sector-5-straight": new URL("./ships/sector-5-straight.png", import.meta.url)
+    .href,
+  "sector-5-zigzag": new URL("./ships/sector-5-zigzag.png", import.meta.url)
+    .href,
+  "sector-5-shooter": new URL("./ships/sector-5-shooter.png", import.meta.url)
+    .href,
+  "sector-6-straight": new URL("./ships/sector-6-straight.png", import.meta.url)
+    .href,
+  "sector-6-zigzag": new URL("./ships/sector-6-zigzag.png", import.meta.url)
+    .href,
+  "sector-6-shooter": new URL("./ships/sector-6-shooter.png", import.meta.url)
+    .href,
   "boss-1": new URL("./ships/boss-1.png", import.meta.url).href,
   "boss-2": new URL("./ships/boss-2.png", import.meta.url).href,
   "boss-3": new URL("./ships/boss-3.png", import.meta.url).href,
@@ -29,7 +65,16 @@ const textureUrls = {
   "boss-6": new URL("./ships/boss-6.png", import.meta.url).href,
 };
 
-/** Load all original ship textures, including one for each campaign sector. */
+/** Return the faction sprite key for an enemy class in the active sector. */
+export function enemyTextureKey(
+  kind: EnemySnapshot["kind"],
+  sector: number,
+): string {
+  const safeSector = clampSectorNumber(sector);
+  return safeSector === 1 ? kind : `sector-${safeSector}-${kind}`;
+}
+
+/** Load all original ship textures, including faction sets for every sector. */
 export function preloadShipSprites(scene: Phaser.Scene): void {
   for (const [key, url] of Object.entries(textureUrls)) {
     if (!scene.textures.exists(key)) scene.load.image(key, url);
@@ -46,7 +91,9 @@ export class ShipSprites {
   constructor(private readonly scene: Phaser.Scene) {
     // Smooth the detailed source images when downsampling to the hull size.
     for (const key of Object.keys(textureUrls)) {
-      scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      if (scene.textures.exists(key)) {
+        scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
     }
     this.player = scene.add
       .image(0, 0, "player")
@@ -74,20 +121,23 @@ export class ShipSprites {
       this.boss.setVisible(false);
       return;
     }
-    const texture = bossTextures[boss.sector - 1] ?? bossTextures[0];
     this.boss
-      .setTexture(texture)
+      .setTexture(bossTextureKey(boss.sector))
       .setDisplaySize(bossConfig.width, bossConfig.height)
       .setPosition(boss.x, boss.y)
       .setVisible(true);
   }
 
   /** Reuse enemy image slots across spawn, kill, escape and wave transitions. */
-  showEnemies(enemies: readonly EnemySnapshot[]): void {
+  showEnemies(enemies: readonly EnemySnapshot[], sector = 1): void {
     for (const [index, enemy] of enemies.entries()) {
-      const sprite = this.enemies[index] ?? this.addEnemySlot(enemy);
+      const candidate = enemyTextureKey(enemy.kind, sector);
+      const texture = this.scene.textures.exists(candidate)
+        ? candidate
+        : enemy.kind;
+      const sprite = this.enemies[index] ?? this.addEnemySlot(enemy, texture);
       sprite
-        .setTexture(enemy.kind)
+        .setTexture(texture)
         .setDisplaySize(enemyConfig.width, enemyConfig.height)
         .setPosition(enemy.x, enemy.y)
         .setVisible(true);
@@ -98,8 +148,11 @@ export class ShipSprites {
   }
 
   /** Place new enemy slots alongside the player and boss, under combat graphics. */
-  private addEnemySlot(enemy: EnemySnapshot): Phaser.GameObjects.Image {
-    const sprite = this.scene.add.image(enemy.x, enemy.y, enemy.kind);
+  private addEnemySlot(
+    enemy: EnemySnapshot,
+    texture: string,
+  ): Phaser.GameObjects.Image {
+    const sprite = this.scene.add.image(enemy.x, enemy.y, texture);
     this.enemies.push(sprite);
     return sprite;
   }

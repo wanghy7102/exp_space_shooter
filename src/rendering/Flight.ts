@@ -1,5 +1,7 @@
 import type Phaser from "phaser";
 import { playerConfig, viewport, simulationConfig } from "../config";
+import { campaignConfig } from "../config/campaign";
+import { getSectorTheme } from "../config/sectorThemes";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
 
@@ -47,12 +49,12 @@ function drawBerth(g: Graphics, t: number) {
 }
 
 /** Stretch stars behind the flight path while leaving the center lane open. */
-function drawTrails(g: Graphics, t: number) {
+function drawTrails(g: Graphics, t: number, color = 0x9deaff) {
   for (let i = 0; i < 46; i++) {
     const x = (i * 137) % viewport.width;
     if (Math.abs(x - center) < 46) continue;
     const y = (i * 59 + 850 * t * t) % viewport.height;
-    g.lineStyle(1, 0x9deaff, 0.5).lineBetween(x, y, x, y + 8 + 55 * t);
+    g.lineStyle(1, color, 0.5).lineBetween(x, y, x, y + 8 + 55 * t);
   }
 }
 
@@ -156,10 +158,13 @@ export function connectFlight(
     }),
     loop.on("render:wave", (event) => {
       frame.wave = event.wave.waveNumber;
+      frame.sector = event.wave.sector;
     }),
     loop.on("wave:start", ({ waveNumber, seamless }) => {
       if (!seamless) frame.life = 0;
-      if (waveNumber === 6) frame.crossing = crossingTicks;
+      const isSectorStart =
+        waveNumber > 1 && (waveNumber - 1) % campaignConfig.bossInterval === 0;
+      if (isSectorStart) frame.crossing = crossingTicks;
     }),
     loop.on("move", () => {
       if (frame.life) frame.life--;
@@ -175,6 +180,7 @@ export function connectFlight(
 const initialFrame: FlightFrame = {
   progress: 1,
   wave: 0,
+  sector: 1,
   life: 0,
   crossing: 0,
   hint: "",
@@ -187,12 +193,13 @@ interface FlightFrame {
   life: number;
   crossing: number;
   wave: number;
+  sector: number;
   playing: boolean;
 }
 /** Paint launch, guidance or the new sector sky from the last completed frame. */
 function drawFlight(
   art: ReturnType<typeof createArt>,
-  { progress, hint, life, crossing, wave, playing }: FlightFrame,
+  { progress, hint, life, crossing, sector, playing }: FlightFrame,
   reduced: boolean,
 ) {
   const { graphics, ship, text } = art;
@@ -201,12 +208,18 @@ function drawFlight(
   text.setAlpha(0);
   if (progress < 1) return launch(art, progress, reduced);
   if (!playing) return;
-  if (wave >= 6 && wave <= 10) {
+  const theme = getSectorTheme(sector);
+  if (theme.skyTintAlpha > 0) {
     graphics
-      .fillStyle(0x006875, 0.17)
+      .fillStyle(theme.skyTintColor, theme.skyTintAlpha)
       .fillRect(0, 0, viewport.width, viewport.height);
-    if (crossing && !reduced)
-      drawTrails(graphics, 1 - crossing / crossingTicks);
+  }
+  if (crossing && !reduced) {
+    drawTrails(
+      graphics,
+      1 - crossing / crossingTicks,
+      theme.crossingTrailColor,
+    );
   }
   if (life)
     text

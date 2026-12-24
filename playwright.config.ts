@@ -3,6 +3,8 @@ export default defineConfig({
   testDir: "tests",
   testMatch: "**/*.spec.ts",
   forbidOnly: true,
+  // Limit concurrency so Chromium main-thread stalls do not stretch real-time key-tap or clock-pause windows.
+  workers: 2,
   snapshotPathTemplate: "{testDir}/visual/{arg}{ext}",
   use: {
     baseURL: "http://127.0.0.1:4173",

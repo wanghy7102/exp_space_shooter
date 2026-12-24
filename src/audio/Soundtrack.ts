@@ -1,19 +1,17 @@
+import { campaignConfig } from "../config/campaign";
+import {
+  getSectorTheme,
+  launchMixLevel,
+  type MixLevel,
+} from "../config/sectorThemes";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
-const soundtrackUrl = new URL("./deep-space.wav", import.meta.url).href;
 
-const cruise = { volume: 0.29, rate: 1 };
-const mixes = {
-  launch: { volume: 0.18, rate: 0.92 },
-  cruise,
-  combat: { volume: 0.36, rate: 1.045 },
-  boss: { volume: 0.43, rate: 1.1 },
-  critical: { volume: 0.46, rate: 1.15 },
-  arrival: { volume: 0.26, rate: 0.97 },
-} as const;
+const soundtrackUrl = new URL("./deep-space.wav", import.meta.url).href;
+const cruise = getSectorTheme(1).music.cruise;
 
 /** Approach a target without overshooting or jumping between mix levels. */
-function approach(current: number, target: number, step: number) {
+function approach(current: number, target: number, step: number): number {
   return current + Math.max(-step, Math.min(step, target - current));
 }
 
@@ -25,24 +23,18 @@ export class Soundtrack {
   connect(loop: EventLoop<Events>) {
     let launching = false;
     let wave = 1;
+    let sector = 1;
     let pressure = 0;
     let stage = 0;
-    let target: typeof cruise = cruise;
+    let target: MixLevel = cruise;
     this.track.volume = cruise.volume;
     return combineUnsubscribes([
-      // Resume from the silent reward at arrival intensity, without a loud boss tail.
-      loop.on("wave:start", ({ waveNumber }) => {
-        if (waveNumber === 6) {
-          target = mixes.arrival;
-          this.track.volume = target.volume;
-          this.track.playbackRate = target.rate;
-        }
-      }),
       loop.on("render:launch", ({ progress }) => {
         launching = progress < 1;
       }),
       loop.on("render:wave", (event) => {
         wave = event.wave.waveNumber;
+        sector = event.wave.sector;
       }),
       loop.on("render:boss", ({ boss }) => {
         stage = boss?.stage ?? 0;
@@ -51,7 +43,7 @@ export class Soundtrack {
         pressure = enemies.length;
       }),
       loop.on("present", () => {
-        target = selectMix(launching, wave, stage, pressure);
+        target = selectMix(launching, wave, sector, stage, pressure);
       }),
       loop.on("advance", () => {
         if (this.track.paused) return;
@@ -63,6 +55,7 @@ export class Soundtrack {
       }),
     ]);
   }
+
   /** Pause immediately when muted, hidden or between waves and resume in place. */
   setPlaying(playing: boolean): void {
     if (!playing) {
@@ -92,17 +85,24 @@ export class Soundtrack {
   }
 }
 
-/** The opening sector builds toward the boss, then relaxes on entering the next sector. */
-function selectMix(
+/**
+ * Select the adaptive mix envelope for the active sector and encounter state.
+ * Boss stages always take priority over wave-level defaults across all 30 waves.
+ */
+export function selectMix(
   launching: boolean,
   wave: number,
+  sector: number,
   stage: number,
   pressure: number,
-) {
-  if (launching) return mixes.launch;
-  if (wave === 6) return mixes.arrival;
-  if (wave > 6) return cruise;
-  if (stage === 3) return mixes.critical;
-  if (stage) return mixes.boss;
-  return pressure >= 3 || wave >= 4 ? mixes.combat : cruise;
+): MixLevel {
+  if (launching) return launchMixLevel;
+  const { music } = getSectorTheme(sector);
+  if (stage === 3) return music.critical;
+  if (stage > 0) return music.boss;
+  const waveInSector =
+    ((Math.max(1, wave) - 1) % campaignConfig.bossInterval) + 1;
+  if (wave > 1 && waveInSector === 1) return music.arrival;
+  if (pressure >= 3 || waveInSector >= 4) return music.combat;
+  return music.cruise;
 }

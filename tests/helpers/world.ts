@@ -1,11 +1,5 @@
-import { Satellite } from "../../src/entities/Satellite";
 import type { EnemySpawnSpec } from "../../src/config";
 import type { UpgradeId, WaveDefinition } from "../../src/config/campaign";
-import { Boss } from "../../src/entities/Boss";
-import { EnemyFleet } from "../../src/entities/EnemyFleet";
-import { PickupPool } from "../../src/entities/PickupPool";
-import { Player } from "../../src/entities/Player";
-import { ProjectilePool } from "../../src/entities/ProjectilePool";
 import {
   combineUnsubscribes,
   EventLoop,
@@ -24,14 +18,8 @@ import type {
   ScoreSnapshot,
   WaveSnapshot,
 } from "../../src/events/types";
-import { CheckpointSystem } from "../../src/game/CheckpointSystem";
-import { CollisionResolver } from "../../src/game/CollisionResolver";
+import { connectDomainWorld } from "../../src/game/createDomainWorld";
 import { GameSession } from "../../src/game/GameSession";
-import { RunState } from "../../src/game/RunState";
-import { ScoringSystem } from "../../src/game/ScoringSystem";
-import { scheduleTicks } from "../../src/game/TickScheduler";
-import { UpgradeSystem } from "../../src/game/UpgradeSystem";
-import { WaveDirector } from "../../src/game/WaveDirector";
 import {
   CheckpointStorage,
   type StorageLike,
@@ -92,13 +80,6 @@ export function createTestWorld(
     status: "playing",
   };
 
-  const waveDirector = options.schedule
-    ? new WaveDirector(options.schedule)
-    : new WaveDirector({
-        startWave: options.startWave,
-        customWave: options.customWave,
-      });
-
   const storage =
     options.storage !== undefined
       ? new CheckpointStorage(options.storage)
@@ -110,31 +91,21 @@ export function createTestWorld(
       : (loadResult?.checkpoint ?? null);
 
   const subscriptions: Unsubscribe[] = [
-    scheduleTicks(loop),
-    waveDirector.connect(loop),
-    new ScoringSystem({
-      initialScore: options.initialScore,
-      initialLives: options.initialLives,
-    }).connect(loop),
-    new UpgradeSystem(
-      options.initialUpgrades,
-      options.initialWeaponLevel,
-    ).connect(loop),
-    new CheckpointSystem(seedCheckpoint, loadResult?.error ?? null).connect(
-      loop,
-    ),
-    new CollisionResolver().connect(loop),
-    new RunState({ initialWave: startWave }).connect(loop),
-    new Player({
-      initialLives: options.initialLives,
-      initialUpgrades: options.initialUpgrades,
+    connectDomainWorld(loop, {
+      startWave,
+      initialStatus: "playing",
+      initialLives: options.initialLives ?? 3,
+      initialScore: options.initialScore ?? 0,
+      initialUpgrades: options.initialUpgrades ?? [],
       initialWeaponLevel: options.initialWeaponLevel,
-    }).connect(loop),
-    new EnemyFleet().connect(loop),
-    new Satellite().connect(loop),
-    new Boss().connect(loop),
-    new PickupPool().connect(loop),
-    new ProjectilePool().connect(loop),
+      initialCheckpoint: seedCheckpoint,
+      initialStorageError: loadResult?.error ?? null,
+      schedule: options.schedule,
+      customWave: options.customWave,
+      storageConnector: storage
+        ? (eventLoop) => storage.connect(eventLoop)
+        : undefined,
+    }),
     loop.on("render:player", ({ player }) => {
       snapshot.player = player;
     }),
@@ -163,7 +134,6 @@ export function createTestWorld(
       snapshot.status = status;
     }),
   ];
-  if (storage) subscriptions.push(storage.connect(loop));
 
   const disconnect = combineUnsubscribes(subscriptions);
   const render = (): WorldSnapshot => {
