@@ -89,10 +89,13 @@ export class PickupPool {
     const pickup = this.pickups.get(pickupId);
     if (!pickup) return;
     this.pickups.delete(pickupId);
-    const durationTicks =
-      pickup.kind === "shield"
-        ? pickupConfig.shieldDurationTicks
-        : pickupConfig.overchargeDurationTicks;
+    const durationTicks = {
+      shield: pickupConfig.shieldDurationTicks,
+      overcharge: pickupConfig.overchargeDurationTicks,
+      weapon: 0,
+      missile: pickupConfig.specialDurationTicks,
+      blast: pickupConfig.specialDurationTicks,
+    }[pickup.kind];
     loop.emit({
       type: "pickup:collected",
       pickupId: pickup.id,

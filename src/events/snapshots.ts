@@ -23,6 +23,9 @@ export interface PlayerSnapshot {
   readonly tempShieldTicks: number;
   readonly tempOverchargeTicks: number;
   readonly upgrades: readonly UpgradeId[];
+  readonly weaponLevel: number;
+  readonly missileTicks: number;
+  readonly blastTicks: number;
   readonly shotDamage: number;
 }
 
@@ -62,6 +65,7 @@ export interface ProjectileSnapshot {
   readonly y: number;
   readonly damage: number;
   readonly halfWidth: number;
+  readonly effect?: "missile" | "blast" | "plasma";
   readonly pierce?: boolean;
 }
 
@@ -92,6 +96,7 @@ export interface ScoreSnapshot {
 
 export interface CheckpointRecord {
   readonly version: 1;
+  readonly weaponLevel?: number;
   readonly completedBossWave: number;
   readonly nextWave: number | null;
   readonly upgrades: readonly UpgradeId[];

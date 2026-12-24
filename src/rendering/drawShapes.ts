@@ -49,7 +49,63 @@ export function drawArmorPips(
 
 type PickupPoint = readonly [number, number];
 
+const moduleOutline = [
+  [-0.6, -1],
+  [0.6, -1],
+  [1, -0.55],
+  [1, 0.55],
+  [0.6, 1],
+  [-0.6, 1],
+  [-1, 0.55],
+  [-1, -0.55],
+] as const;
 const pickupArt = {
+  weapon: {
+    accent: 0x69ffba,
+    inset: 0x116055,
+    outline: moduleOutline,
+    glyph: [
+      [0, -0.65],
+      [0.65, 0],
+      [0.28, 0],
+      [0.28, 0.55],
+      [-0.28, 0.55],
+      [-0.28, 0],
+      [-0.65, 0],
+    ],
+  },
+  missile: {
+    accent: 0xff994d,
+    inset: 0x853913,
+    outline: moduleOutline,
+    glyph: [
+      [0, -0.8],
+      [0.25, -0.38],
+      [0.25, 0],
+      [0.54, 0.45],
+      [0.54, 0.64],
+      [0, 0.38],
+      [-0.54, 0.64],
+      [-0.54, 0.45],
+      [-0.25, 0],
+      [-0.25, -0.38],
+    ],
+  },
+  blast: {
+    accent: 0xd995ff,
+    inset: 0x5e3097,
+    outline: moduleOutline,
+    glyph: [
+      [0, -0.75],
+      [0.22, -0.22],
+      [0.75, 0],
+      [0.22, 0.22],
+      [0, 0.75],
+      [-0.22, 0.22],
+      [-0.75, 0],
+      [-0.22, -0.22],
+    ],
+  },
   shield: {
     accent: pickupShieldColor,
     inset: 0x163e68,
@@ -135,10 +191,15 @@ export function drawProjectileShape(
   graphics: Phaser.GameObjects.Graphics,
   shot: ProjectileSnapshot,
 ): void {
+  if (shot.effect === "missile" || shot.effect === "blast")
+    return drawSpecial(graphics, shot);
   if (shot.owner === "player") {
     const hh = projectileConfig.player.halfHeight;
     const hw = shot.halfWidth;
-    graphics.fillStyle(playerHullColor, 1);
+    graphics.fillStyle(
+      shot.effect === "plasma" ? 0x44caff : playerHullColor,
+      1,
+    );
     graphics.fillRect(shot.x - hw, shot.y - hh, hw * 2, hh * 2);
     if (shot.pierce) {
       // Spearhead nose signals armor-piercing rounds without masking the cyan outer color.
@@ -161,4 +222,41 @@ export function drawProjectileShape(
   graphics.fillCircle(shot.x, shot.y, radius);
   graphics.fillStyle(enemyShotInnerColor, 1);
   graphics.fillCircle(shot.x, shot.y, radius * 0.5);
+}
+
+/** Draw wing-launched rockets and the wide piercing energy pulse. */
+function drawSpecial(
+  graphics: Phaser.GameObjects.Graphics,
+  shot: ProjectileSnapshot,
+): void {
+  if (shot.effect === "missile") {
+    graphics.fillStyle(0xff9845, 1);
+    graphics.fillTriangle(
+      shot.x - 4,
+      shot.y + 3,
+      shot.x + 4,
+      shot.y + 3,
+      shot.x,
+      shot.y + 16,
+    );
+    graphics.fillStyle(0xfff5db, 1);
+    graphics.fillTriangle(
+      shot.x - 4,
+      shot.y + 6,
+      shot.x + 4,
+      shot.y + 6,
+      shot.x,
+      shot.y - 8,
+    );
+    return;
+  }
+  if (shot.effect === "blast") {
+    graphics.fillStyle(0xb65bff, 0.38);
+    graphics.fillEllipse(shot.x, shot.y, shot.halfWidth * 2, 16);
+    graphics.lineStyle(2, 0xe0a6ff, 1);
+    graphics.strokeEllipse(shot.x, shot.y, shot.halfWidth * 2, 14);
+    graphics.fillStyle(0xffeeff, 1);
+    graphics.fillEllipse(shot.x, shot.y, shot.halfWidth * 1.7, 4);
+    return;
+  }
 }

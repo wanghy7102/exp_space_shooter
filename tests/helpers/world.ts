@@ -54,6 +54,7 @@ export interface TestWorldOptions {
   readonly customWave?: WaveDefinition;
   readonly initialLives?: number;
   readonly initialScore?: number;
+  readonly initialWeaponLevel?: number;
   readonly initialUpgrades?: readonly UpgradeId[];
   readonly initialCheckpoint?: CheckpointRecord | null;
   readonly storage?: StorageLike | null;
@@ -114,7 +115,10 @@ export function createTestWorld(
       initialScore: options.initialScore,
       initialLives: options.initialLives,
     }).connect(loop),
-    new UpgradeSystem(options.initialUpgrades).connect(loop),
+    new UpgradeSystem(
+      options.initialUpgrades,
+      options.initialWeaponLevel,
+    ).connect(loop),
     new CheckpointSystem(seedCheckpoint, loadResult?.error ?? null).connect(
       loop,
     ),
@@ -123,6 +127,7 @@ export function createTestWorld(
     new Player({
       initialLives: options.initialLives,
       initialUpgrades: options.initialUpgrades,
+      initialWeaponLevel: options.initialWeaponLevel,
     }).connect(loop),
     new EnemyFleet().connect(loop),
     new Boss().connect(loop),

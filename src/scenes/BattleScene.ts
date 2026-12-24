@@ -46,7 +46,9 @@ function wireDomain(
       initialScore: start.initialScore,
       initialLives: start.initialLives,
     }).connect(loop),
-    new UpgradeSystem(start.initialUpgrades).connect(loop),
+    new UpgradeSystem(start.initialUpgrades, start.initialWeaponLevel).connect(
+      loop,
+    ),
     new CheckpointSystem(loadResult.checkpoint, loadResult.error).connect(loop),
     storage.connect(loop),
     new CollisionResolver().connect(loop),
@@ -57,6 +59,7 @@ function wireDomain(
     new Player({
       initialLives: start.initialLives,
       initialUpgrades: start.initialUpgrades,
+      initialWeaponLevel: start.initialWeaponLevel,
     }).connect(loop),
     new EnemyFleet().connect(loop),
     new Boss().connect(loop),

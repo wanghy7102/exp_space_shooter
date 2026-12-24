@@ -41,6 +41,7 @@ export const pickupConfig = {
   halfWidth: pickupWidth / 2,
   halfHeight: pickupHeight / 2,
   fallSpeedPxPerTick: 1.5, // 90 px/s
+  specialDurationTicks: 600, // 10 seconds at 60 Hz
   shieldDurationTicks: 360, // 6.0 s
   overchargeDurationTicks: 360, // 6.0 s
   shieldAbsorbInvulnerabilityTicks: 30, // 0.5 s grace after shield breaks
@@ -130,7 +131,7 @@ export interface ComputedPlayerStats {
 }
 
 /** Provisional M2 upgrade scaling constants. */
-const upgradeScaling = {
+export const upgradeScaling = {
   damageUpgradeIds: [
     "plasma-core-1",
     "plasma-core-2",

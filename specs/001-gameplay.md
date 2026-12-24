@@ -2,7 +2,7 @@
 
 ## Approved direction
 
-Dodge enemies and shoot incoming waves in a vertical arcade shooter. The ship can move up, down, left and right across the entire playfield. Hold Space to fire straight up even while steering. Follow the [input rules](004-input-controls.md). Use full hulls for edge clamps and inset contact boxes for dodging.
+Dodge enemies and shoot incoming waves in a vertical arcade shooter. The ship can move up, down, left and right across the entire playfield. Hold Space to fire forward even while steering. Evolved cannons add angled fire. Follow the [input rules](004-input-controls.md). Use full hulls for edge clamps and inset contact boxes for dodging.
 
 ## Approved first wave
 
@@ -18,13 +18,13 @@ The 30 waves grow progressively harder. Boss battles occur on waves 5, 10, 15, 2
 
 ## Approved power-ups and rewards
 
-Collecting a temporary power-up grants a limited-time effect. Defeating each boss grants a permanent ship upgrade. The effects, reward selection and persistence across new campaigns remain open.
+Collect weapon modules and temporary specials under the [M7 rules](010-cinematic-campaign.md#m7). Boss rewards persist across encounters. Losing a life resets offensive upgrades.
 
 ## Approved boss checkpoints
 
 Save progress after every boss victory, including the permanent upgrade just earned. Continuing restores the saved upgrades and starts the next wave. The final checkpoint records campaign completion.
 
-After game over, continuing from a boss checkpoint restores three lives and the saved permanent upgrades. The [score](006-scoring.md) resets to zero.
+After game over, continuing from a boss checkpoint restores three lives and the saved loadout. The [score](006-scoring.md) resets to zero.
 
 ## Proposed behavior and tests
 

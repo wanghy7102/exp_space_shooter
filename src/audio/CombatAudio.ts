@@ -85,8 +85,8 @@ export class CombatAudio {
         this.paused = paused;
         this.syncPlayback();
       }),
-      loop.on("projectile:spawn", ({ owner }) => {
-        if (owner === "player") this.playCue("fire");
+      loop.on("projectile:spawn", ({ owner, secondary }) => {
+        if (owner === "player" && !secondary) this.playCue("fire");
       }),
       loop.on("player:damaged", () => this.playCue("hit")),
       loop.on("player:shieldAbsorbed", () => this.playCue("pickup")),

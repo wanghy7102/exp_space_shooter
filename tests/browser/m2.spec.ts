@@ -237,7 +237,9 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
   const status = page.getByTestId("run-status");
 
   // Step 1: Defeat Boss 10 (Twin Striker) cleanly and verify checkpoint persistence with both upgrades.
-  await page.goto("./?wave=10&lives=3&score=1250&upgrades=1&autostart=1");
+  await page.goto(
+    "./?wave=10&weaponLevel=4&lives=3&score=1250&upgrades=1&autostart=1",
+  );
   await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
   await expect(page.getByTestId("lives")).toHaveText("3");
   await expect(page.getByTestId("score")).toHaveText("1250");
@@ -256,6 +258,7 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
   expect(JSON.parse(rawSave ?? "{}")).toEqual({
     version: 1,
     completedBossWave: 10,
+    weaponLevel: 4,
     nextWave: 11,
     upgrades: ["plasma-core-1", "thruster-boost-1"],
     campaignCompleted: false,
@@ -334,7 +337,7 @@ test("M2c: defeating Boss 6 on Wave 30 grants final reward, saves completion, an
   let won = false;
 
   for (let attempt = 0; attempt < 3 && !won; attempt++) {
-    await page.goto("./?wave=30&upgrades=5&autostart=1");
+    await page.goto("./?wave=30&weaponLevel=4&upgrades=5&autostart=1");
     await expect(page.getByTestId("wave-number")).toHaveText("30 / 30");
     await expect(page.getByTestId("boss-name")).toContainText(
       "Eclipse Sovereign",
@@ -359,6 +362,7 @@ test("M2c: defeating Boss 6 on Wave 30 grants final reward, saves completion, an
   expect(JSON.parse(rawSave ?? "{}")).toEqual({
     version: 1,
     completedBossWave: 30,
+    weaponLevel: 4,
     nextWave: null,
     upgrades: [
       "plasma-core-1",

@@ -12,6 +12,7 @@ import type {
 
 interface ProjectileRecord {
   readonly id: number;
+  readonly effect?: ProjectileSnapshot["effect"];
   readonly owner: ProjectileOwner;
   readonly halfWidth: number;
   readonly halfHeight: number;
@@ -75,6 +76,7 @@ export class ProjectilePool {
     this.projectiles.set(id, {
       id,
       owner: event.owner,
+      effect: event.effect,
       x: event.x,
       y: event.y,
       vx: event.vx,
@@ -136,6 +138,7 @@ export class ProjectilePool {
     for (const shot of this.projectiles.values()) {
       snapshots.push({
         id: shot.id,
+        effect: shot.effect,
         owner: shot.owner,
         x: shot.x,
         y: shot.y,

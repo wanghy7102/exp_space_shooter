@@ -1,4 +1,9 @@
-import { playerConfig, projectileConfig } from "../config";
+import {
+  piercingLevel,
+  buildVolley,
+  type SpecialTimers,
+} from "../config/weapons";
+import { playerConfig } from "../config";
 import {
   computePlayerStats,
   isBossWaveNumber,
@@ -13,6 +18,7 @@ import type { AxisInput, Events, PickupKind, UpgradeId } from "../events/types";
 
 export interface PlayerOptions {
   readonly initialLives?: number;
+  readonly initialWeaponLevel?: number;
   readonly initialUpgrades?: readonly UpgradeId[];
 }
 
@@ -37,10 +43,14 @@ export class Player {
   private invulnerabilityTicks = 0;
   private tempShieldTicks = 0;
   private tempOverchargeTicks = 0;
+  private weaponLevel: number;
+  private readonly specials: SpecialTimers = { missile: 0, blast: 0 };
+  private readonly cooldown: SpecialTimers = { missile: 0, blast: 0 };
   private upgrades: UpgradeId[];
 
   /** Create a player with optional starting lives and permanent upgrades. */
   constructor(options: PlayerOptions = {}) {
+    this.weaponLevel = options.initialWeaponLevel ?? 0;
     this.lives = options.initialLives ?? playerConfig.initialLives;
     this.upgrades = [...(options.initialUpgrades ?? [])];
   }
@@ -69,6 +79,10 @@ export class Player {
         this.handleWaveStart(waveNumber, seamless),
       ),
       loop.on("upgrade:granted", ({ upgrades }) => {
+        this.upgrades = [...upgrades];
+      }),
+      loop.on("loadout:changed", ({ weaponLevel, upgrades }) => {
+        this.weaponLevel = weaponLevel;
         this.upgrades = [...upgrades];
       }),
       loop.on("pickup:collected", ({ kind }) => this.applyPickup(kind)),
@@ -108,11 +122,19 @@ export class Player {
       this.tempShieldTicks = stats.shieldPickupDurationTicks;
       return;
     }
-    this.tempOverchargeTicks = pickupConfig.overchargeDurationTicks;
+    if (kind === "overcharge")
+      this.tempOverchargeTicks = pickupConfig.overchargeDurationTicks;
+    if (kind === "missile" || kind === "blast")
+      this.specials[kind] = pickupConfig.specialDurationTicks;
   }
 
   /** Tick down post-hit invulnerability and temporary pickup durations. */
   private advanceTimers(loop: EventLoop<Events>): void {
+    for (const kind of ["missile", "blast"] as const) {
+      if (this.cooldown[kind] > 0) this.cooldown[kind]--;
+      if (this.specials[kind] > 0 && --this.specials[kind] === 0)
+        loop.emit({ type: "pickup:expired", kind });
+    }
     // Decrement before collision resolution: hit on tick T sets 90; tick T+89
     // decrements to 1 (last protected tick); tick T+90 reaches 0 (vulnerable).
     if (this.invulnerabilityTicks > 0) {
@@ -161,18 +183,15 @@ export class Player {
     if (this.fireQueued || (this.fireHeld && --this.repeatInTicks <= 0)) {
       this.repeatInTicks = playerConfig.fireIntervalTicks;
       this.fireQueued = false;
-      loop.emit({
-        type: "projectile:spawn",
-        owner: "player",
-        x: this.x,
-        y:
-          this.y - playerConfig.halfHeight - projectileConfig.player.halfHeight,
-        vx: 0,
-        vy: -stats.shotSpeedPxPerTick,
-        damage: stats.shotDamage,
-        halfWidth: stats.shotHalfWidth,
-        pierce: stats.piercingShots,
-      });
+      for (const shot of buildVolley(
+        this.x,
+        this.y,
+        stats,
+        this.weaponLevel,
+        this.specials,
+        this.cooldown,
+      ))
+        loop.emit(shot);
     }
   }
 
@@ -205,7 +224,11 @@ export class Player {
         tempShieldTicks: this.tempShieldTicks,
         tempOverchargeTicks: this.tempOverchargeTicks,
         upgrades: [...this.upgrades],
-        shotDamage: stats.shotDamage,
+        weaponLevel: this.weaponLevel,
+        missileTicks: this.specials.missile,
+        blastTicks: this.specials.blast,
+        shotDamage:
+          stats.shotDamage + Number(this.weaponLevel >= piercingLevel),
       },
     });
   }
@@ -230,6 +253,11 @@ export class Player {
       this.tempOverchargeTicks > 0,
     );
     this.lives -= 1;
+    this.tempOverchargeTicks = 0;
+    for (const kind of ["missile", "blast"] as const) {
+      this.specials[kind] = 0;
+      this.cooldown[kind] = 0;
+    }
 
     if (this.lives <= 0) {
       loop.emit({

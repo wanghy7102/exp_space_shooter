@@ -1,6 +1,6 @@
 # Space Shooter development plan
 
-**Next playable goal** — [M6 immersive combat](https://github.com/wanghy7102/exp_space_shooter/issues/8) builds on merged PRs #6 and #7. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
+**Next playable goal** — [M7 weapon evolution](https://github.com/wanghy7102/exp_space_shooter/issues/10) builds on merged M6 at `73b23fa`. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
 
 ## Scope and status
 
@@ -104,11 +104,16 @@ These are starting proposals for review. They do not change approved mechanics.
 2. [Presentation](../specs/002-visual-design.md) — Double hulls, adjust contact boxes and lanes, and animate the margins. Check corners and boss attacks in Chromium.
 3. [HUD](../specs/005-ui-navigation.md) — Verify score, lives, boss health and settings at narrow and wide sizes. Check title through victory for wave spoilers and run packaged checks.
 
-## After M6
+## M7 · Weapon evolution
+
+1. Hold fire across five [weapon stages](../specs/010-cinematic-campaign.md#m7) and collect both special weapons. Check independent timers, refresh, pause and simultaneous effects.
+2. Verify recovery drops, shield absorption and the loss of offensive upgrades on damage.
+3. Resume old and new checkpoints. Verify shot patterns in Chromium and inspect the saved loadout after boss fights.
+
+## After M7
 
 Use the [campaign spec](../specs/010-cinematic-campaign.md) to review the following proposed milestones separately.
 
-- M7 — Weapon evolution, special pickups and adaptive recovery.
 - M8 — Formation tactics and interactive hazards.
 - M9 — Boss phases, destruction, collectible choices and checkpoint compatibility.
 - M10 — Review a complete first sector with launch, hints, dynamic music and a playable transition.

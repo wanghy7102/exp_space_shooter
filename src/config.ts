@@ -89,7 +89,8 @@ export const enemyConfig = {
 } as const;
 
 export type EnemyKind = "straight" | "zigzag" | "shooter";
-export type PickupKind = "shield" | "overcharge";
+export type PickupKind =
+  "shield" | "overcharge" | "weapon" | "missile" | "blast";
 
 export interface EnemySpawnSpec {
   readonly tick: number;
