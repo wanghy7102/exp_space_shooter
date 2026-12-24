@@ -13,7 +13,6 @@ export interface OverlayElements {
   readonly detail: HTMLElement;
   readonly upgradeEarned: HTMLElement;
   readonly bonusBreakdown: HTMLElement;
-  readonly nextWaveButton: HTMLButtonElement;
   readonly continueButton: HTMLButtonElement;
   readonly resumeButton: HTMLButtonElement;
   readonly titleButton: HTMLButtonElement;
@@ -61,7 +60,6 @@ export function presentCheckpointPrompt(
   elements.detail.textContent = `Resume from your checkpoint with ${upgradeCount} upgrade(s), ${playerConfig.initialLives} lives, and 0 points?`;
   elements.upgradeEarned.hidden = true;
   elements.bonusBreakdown.hidden = true;
-  elements.nextWaveButton.hidden = true;
   elements.continueButton.hidden = false;
   elements.continueButton.textContent = "Continue";
   elements.retryButton.textContent = "New Campaign";
@@ -69,7 +67,7 @@ export function presentCheckpointPrompt(
   elements.continueButton.focus();
 }
 
-/** Reveal the wave-clear, victory, or game-over overlay with keyboard focus. */
+/** Reveal the victory, or game-over overlay with keyboard focus. */
 export function presentOutcomeOverlay(
   elements: OverlayElements,
   outcome: RunOutcome,
@@ -86,21 +84,10 @@ export function presentOutcomeOverlay(
   elements.bonusBreakdown.hidden = bonusText.length === 0;
   elements.bonusBreakdown.textContent = bonusText;
 
-  if (outcome === "wave-clear") {
-    elements.outcome.textContent = "Sector Clear";
-    elements.detail.textContent = `Boss defeated.`;
-    elements.nextWaveButton.hidden = false;
-    elements.continueButton.hidden = true;
-    elements.retryButton.textContent = "Restart Campaign";
-    elements.overlay.hidden = false;
-    elements.nextWaveButton.focus();
-    return;
-  }
   elements.titleButton.hidden = false;
   if (outcome === "victory") {
     elements.outcome.textContent = "Victory";
     elements.detail.textContent = "All six sectors cleared.";
-    elements.nextWaveButton.hidden = true;
     elements.continueButton.hidden = true;
     elements.retryButton.textContent = "Play Again";
     elements.overlay.hidden = false;
@@ -123,7 +110,6 @@ function presentGameOverOverlay(
     : "Out of lives. Press Enter, R, or Space on Retry to try again.";
   elements.upgradeEarned.hidden = true;
   elements.bonusBreakdown.hidden = true;
-  elements.nextWaveButton.hidden = true;
   elements.continueButton.hidden = !canContinue;
   if (canContinue && nextWave !== null && nextWave !== undefined) {
     elements.continueButton.textContent = "Continue";

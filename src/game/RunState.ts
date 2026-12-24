@@ -13,12 +13,13 @@ export interface RunStateOptions {
 
 /**
  * Own the current campaign wave and run status. Locks in `game-over` immediately
- * on `player:defeated` (beating simultaneous clears). Defers boss `wave-clear`,
- * `victory`, and seamless regular wave transitions until `finalizeOutcome` so
+ * on `player:defeated` (beating simultaneous clears). Defers
+ * victory and sector transitions until `finalizeOutcome` so
  * bonus, upgrade, and checkpoint reactions always drain first, and never starts wave 31.
  */
 export class RunState {
   private status: RunStatus;
+  private stage: Events["boss:aftermath"]["stage"] | undefined;
   private currentWave: number;
   private pendingOutcome: RunOutcome | undefined;
   private pendingAutoAdvance = false;
@@ -41,22 +42,26 @@ export class RunState {
         this.pendingAutoAdvance = false;
         this.finish(loop, "game-over");
       }),
-      loop.on("wave:cleared", ({ waveNumber, isBossWave }) => {
-        if (this.status !== "playing") return;
-        if (waveNumber >= campaignConfig.totalWaves) {
+      loop.on("wave:cleared", ({ isBossWave }) => {
+        if (this.status === "playing" && !isBossWave)
+          this.pendingAutoAdvance = true;
+      }),
+      loop.on("boss:aftermath", ({ stage }) => {
+        this.stage = stage;
+      }),
+      loop.on("upgrade:granted", ({ waveNumber }) => {
+        if (!this.stage || waveNumber !== this.currentWave) return;
+        if (waveNumber === campaignConfig.totalWaves)
           this.pendingOutcome = "victory";
-          return;
-        }
-        if (isBossWave) {
-          this.pendingOutcome = "wave-clear";
-          return;
-        }
-        this.pendingAutoAdvance = true;
+        else this.pendingAutoAdvance = true;
       }),
       loop.on("finalizeOutcome", () => this.finalize(loop)),
-      loop.on("campaign:nextWave", () => this.advanceWave(loop)),
       loop.on("render", () =>
-        loop.emit({ type: "render:run", status: this.status }),
+        loop.emit({
+          type: "render:run",
+          status:
+            this.status === "playing" ? (this.stage ?? "playing") : this.status,
+        }),
       ),
     ]);
   }
@@ -82,8 +87,9 @@ export class RunState {
     loop.emit({
       type: "wave:start",
       waveNumber: this.currentWave,
-      seamless: true,
+      seamless: !this.stage,
     });
+    this.stage = undefined;
   }
 
   /** Apply pause commands only to a live run and publish the resulting state. */
@@ -98,15 +104,5 @@ export class RunState {
     if (this.status !== "playing") return;
     this.status = outcome;
     loop.emit({ type: "run:ended", outcome });
-  }
-
-  /** Advance to the next wave strictly once from `wave-clear` and never past wave 30. */
-  private advanceWave(loop: EventLoop<Events>): void {
-    if (this.status !== "wave-clear") return;
-    if (this.currentWave >= campaignConfig.totalWaves) return;
-    this.currentWave += 1;
-    this.status = "playing";
-    this.pendingOutcome = undefined;
-    loop.emit({ type: "wave:start", waveNumber: this.currentWave });
   }
 }

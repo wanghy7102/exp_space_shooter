@@ -18,7 +18,6 @@ export const hudSelectors = {
   detail: "run-detail",
   upgradeEarned: "upgrade-earned",
   bonusBreakdown: "bonus-breakdown",
-  nextWaveButton: "next-wave-button",
   continueButton: "continue-button",
   retryButton: "retry-button",
   resumeButton: "resume-button",

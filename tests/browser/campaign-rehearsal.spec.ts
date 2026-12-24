@@ -32,7 +32,7 @@ async function installCampaignDriver(page: Page): Promise<void> {
   });
 }
 
-/** Verify seamless non-boss progression and blocking boss-wave overlays via native keyboard. */
+/** Verify seamless non-boss progression and in-flight rewards via native keyboard. */
 async function playWaves(
   page: Page,
   first: number,
@@ -48,12 +48,13 @@ async function playWaves(
     }
     if (wave % 5 === 0) {
       await page.clock.runFor(12_000);
-      await expect(page.getByTestId("run-status")).toHaveText("wave-clear");
-      if (wave < last) {
-        await expect(page.getByTestId("next-wave-button")).toBeFocused();
-        await page.keyboard.press("Enter");
-        await page.clock.runFor(40);
-      }
+      await expect(page.getByTestId("run-status")).toHaveText("choosing");
+      await page.keyboard.down("ArrowUp");
+      await page.clock.runFor(950);
+      await page.keyboard.up("ArrowUp");
+      await expect(page.getByTestId("wave-number")).toHaveText(
+        `${wave + 1} / 30`,
+      );
       continue;
     }
     await expect

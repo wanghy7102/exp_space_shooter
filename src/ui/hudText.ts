@@ -8,7 +8,7 @@ export function upgradeName(upgradeId: UpgradeId): string {
   );
 }
 
-/** Format wave performance bonus breakdown for the wave-clear/victory overlay. */
+/** Format wave performance bonus breakdown for the victory overlay. */
 export function formatBonusBreakdown(
   breakdown: WaveBonusBreakdown | undefined,
 ): string {

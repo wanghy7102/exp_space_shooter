@@ -8,7 +8,7 @@ import {
 import { EventLoop } from "../../src/events/EventLoop";
 import type { Events } from "../../src/events/types";
 import { KeyboardAdapter } from "../../src/input/KeyboardAdapter";
-import { createTestWorld } from "../helpers/world";
+import { collectReward, createTestWorld } from "../helpers/world";
 
 /** Helper to fire a lethal-damage shot directly at the active boss. */
 function hitBoss(world: ReturnType<typeof createTestWorld>, damage = 1) {
@@ -67,9 +67,6 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
 
     expect(world.snapshot.status).toBe("playing");
     expect(cleared).toEqual([2]);
-    // Extra campaign:nextWave calls during active play must be ignored.
-    world.loop.emit({ type: "campaign:nextWave" });
-    world.loop.emit({ type: "campaign:nextWave" });
     world.render();
     expect(started).toEqual([3]);
     expect(world.snapshot.wave?.waveNumber).toBe(3);
@@ -238,13 +235,14 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     world.stepTicks(1);
 
     expect(bossDefeats).toHaveLength(1);
+    expect(world.snapshot.status).toBe("destroying");
+    expect(upgradesGranted).toEqual([]);
+    collectReward(world, 5);
     expect(upgradesGranted).toEqual(["plasma-core-1"]);
-    expect(world.snapshot.status).toBe("wave-clear");
     expect(world.snapshot.player?.upgrades).toEqual(["plasma-core-1"]);
     expect(world.snapshot.player?.shotDamage).toBe(2);
 
     // Advance to wave 6: armored enemies have 2 HP, so plasma-core-1 destroys them in 1 shot.
-    world.loop.emit({ type: "campaign:nextWave" });
     world.stepTicks(35);
     expect(world.snapshot.wave?.waveNumber).toBe(6);
     const wave6Def = getWaveDefinition(6);

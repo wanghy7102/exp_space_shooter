@@ -3,9 +3,15 @@ import type { UpgradeId } from "../config/campaign";
 
 export type AxisInput = -1 | 0 | 1;
 export type ProjectileOwner = "player" | "enemy";
-export type RunOutcome = "wave-clear" | "game-over" | "victory";
+export type RunOutcome = "game-over" | "victory";
 export type RunStatus =
-  "playing" | "paused" | "title" | RunOutcome | "checkpoint-prompt";
+  | "playing"
+  | "destroying"
+  | "choosing"
+  | "paused"
+  | "title"
+  | RunOutcome
+  | "checkpoint-prompt";
 export type PlayerHitSource = "satellite" | "enemy" | "enemy-projectile";
 
 export interface ColliderBox {
@@ -46,6 +52,10 @@ export interface BossSnapshot {
   readonly y: number;
   readonly hp: number;
   readonly maxHp: number;
+  readonly shielded: boolean;
+  readonly stage: 1 | 2 | 3;
+  readonly leftHp: number;
+  readonly rightHp: number;
   readonly telegraphing: boolean;
   readonly telegraphProgress: number;
   readonly entering: boolean;

@@ -187,6 +187,7 @@ function bindInputState(
       state.runEnded = true;
       clearHeldInputs();
     }),
+    loop.on("boss:aftermath", clearHeldInputs),
     loop.on("wave:start", ({ seamless }) => {
       if (seamless) return;
       state.runEnded = false;

@@ -180,3 +180,28 @@ export function createTestWorld(
   render();
   return { loop, session, snapshot, disconnect, stepTicks, render };
 }
+
+/** Fly into the original campaign's corresponding module after the quiet interval. */
+export function collectReward(
+  world: ReturnType<typeof createTestWorld>,
+  wave: number,
+) {
+  world.stepTicks(120);
+  if (wave === 30) return;
+  if (world.snapshot.status !== "choosing")
+    throw Error("Missing reward selection");
+  const direction = wave === 10 ? 1 : wave === 20 ? 0 : -1;
+  world.loop.emit({ type: "input:move", x: direction, y: 0 });
+  const start = world.snapshot.player?.x ?? 240;
+  for (
+    let i = 0;
+    direction &&
+    i < 40 &&
+    Math.abs((world.snapshot.player?.x ?? start) - start) < 142;
+    i++
+  )
+    world.stepTicks(1);
+  world.loop.emit({ type: "input:move", x: 0, y: -1 });
+  for (let i = 0; i < 60 && world.snapshot.status === "choosing"; i++)
+    world.stepTicks(1);
+}

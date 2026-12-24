@@ -64,7 +64,10 @@ export type Events = {
 
   // Campaign flow commands.
   "wave:start": { type: "wave:start"; waveNumber: number; seamless?: boolean };
-  "campaign:nextWave": { type: "campaign:nextWave" };
+  "boss:aftermath": {
+    type: "boss:aftermath";
+    stage: "destroying" | "choosing";
+  };
 
   // Simulation facts and synchronous reactions.
   "player:position": { type: "player:position"; x: number; y: number };

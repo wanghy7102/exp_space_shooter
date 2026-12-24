@@ -166,7 +166,10 @@ export class WaveDirector {
   private markBossDefeated(): void {
     if (!this.bossSpec || this.bossDefeated) return;
     this.bossDefeated = true;
-    this.resolvedCount += 1;
+    // Surviving escorts retreat without kill points or drops.
+    this.activeEnemyIds.clear();
+    this.nextSpawnIndex = this.schedule.length;
+    this.resolvedCount = this.schedule.length + 1;
   }
 
   /** Emit `wave:cleared` strictly once after all enemies and any boss resolve. */

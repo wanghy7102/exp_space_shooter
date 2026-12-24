@@ -25,7 +25,6 @@ import {
 
 export interface HudCallbacks {
   readonly onRetry: () => void;
-  readonly onNextWave: () => void;
   readonly onContinue: () => void;
   readonly onTitle: () => void;
 }
@@ -41,7 +40,7 @@ function bindAction(
 
 /**
  * Mirror live campaign state, score, boss health/warning,
- * storage notices, and wave-clear / checkpoint / game-over / victory overlays.
+ * storage notices, and checkpoint / game-over / victory overlays.
  */
 export class HudAdapter {
   private player: PlayerSnapshot | undefined;
@@ -64,7 +63,6 @@ export class HudAdapter {
     return combineUnsubscribes([
       this.subscribeEvents(loop, elements),
       bindAction(elements.retryButton, callbacks.onRetry),
-      bindAction(elements.nextWaveButton, callbacks.onNextWave),
       bindAction(elements.continueButton, callbacks.onContinue),
       bindAction(elements.titleButton, callbacks.onTitle),
       bindAction(elements.resumeButton, () =>
@@ -141,7 +139,6 @@ export class HudAdapter {
     this.checkpointPromptShown = false;
     elements.overlay.hidden = true;
     elements.upgradeEarned.hidden = true;
-    elements.nextWaveButton.hidden = true;
     elements.continueButton.hidden = true;
     elements.bonusBreakdown.hidden = true;
     elements.retryButton.hidden = false;

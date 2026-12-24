@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createTestWorld } from "../helpers/world";
+import { collectReward, createTestWorld } from "../helpers/world";
 import { playerConfig, type PickupKind } from "../../src/config";
 import { isValidCheckpoint } from "../../src/game/CheckpointSystem";
 
@@ -103,6 +103,7 @@ it("preserves utility and defense on damage and restores the pre-loss checkpoint
   });
   collect(world, "weapon");
   world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
+  collectReward(world, 5);
   const save = world.render().checkpoint?.record;
   expect(save?.weaponLevel).toBe(1);
   expect(isValidCheckpoint(save)).toBe(true);

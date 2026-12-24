@@ -65,6 +65,7 @@ export class EnemyFleet {
   /** Subscribe to spawning, player tracking, movement, collision, wave start, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      loop.on("boss:aftermath", () => this.enemies.clear()),
       loop.on("wave:start", () => {
         this.enemies.clear();
       }),

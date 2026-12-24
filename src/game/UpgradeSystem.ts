@@ -1,5 +1,10 @@
 import { maxWeaponLevel } from "../config/weapons";
-import { upgradeForBossWave, upgradeScaling } from "../config/campaign";
+import {
+  campaignConfig,
+  aftermath,
+  rewardModules,
+  upgradeScaling,
+} from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -14,6 +19,8 @@ const killsPerDrop = { recovery: 2, first: 3, normal: 6, special: 5 } as const;
  * Emits `upgrade:granted` before checkpoints save so saves always include the reward.
  */
 export class UpgradeSystem {
+  private pendingWave: number | undefined;
+  private remainingTicks = 0;
   private upgrades: UpgradeId[];
   private recoveryTarget: number;
   private killsSinceModule = 0;
@@ -49,9 +56,38 @@ export class UpgradeSystem {
         this.notify(loop);
       }),
       loop.on("enemy:killed", (event) => this.drop(loop, event)),
-      loop.on("wave:cleared", ({ waveNumber, isBossWave }) =>
-        this.maybeGrant(loop, waveNumber, isBossWave),
-      ),
+      this.connectRewards(loop),
+    ]);
+  }
+  /** Keep the offer pending until collection, including while the player is paused. */
+  private connectRewards(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
+      loop.on("wave:cleared", ({ waveNumber, isBossWave }) => {
+        if (
+          !isBossWave ||
+          this.pendingWave ||
+          this.grantedWaves.has(waveNumber)
+        )
+          return;
+        this.pendingWave = waveNumber;
+        this.remainingTicks = aftermath.burstTicks + aftermath.quietTicks;
+        loop.emit({ type: "boss:aftermath", stage: "destroying" });
+      }),
+      loop.on("move", () => {
+        if (this.remainingTicks <= 0 || --this.remainingTicks > 0) return;
+        if (this.pendingWave === campaignConfig.totalWaves)
+          this.grant(loop, "vanguard-emblem");
+        else loop.emit({ type: "boss:aftermath", stage: "choosing" });
+      }),
+      loop.on("player:position", ({ x, y }) => {
+        if (!this.pendingWave || this.remainingTicks > 0) return;
+        const choice = rewardModules.find(
+          (module) =>
+            Math.hypot(module.x - x, aftermath.moduleY - y) <= aftermath.radius,
+        );
+        const id = choice?.tiers.find((tier) => !this.upgrades.includes(tier));
+        if (id) this.grant(loop, id);
+      }),
     ]);
   }
 
@@ -93,23 +129,16 @@ export class UpgradeSystem {
   }
 
   /** Grant the boss wave's upgrade once and broadcast the full owned upgrade list. */
-  private maybeGrant(
-    loop: EventLoop<Events>,
-    waveNumber: number,
-    isBossWave: boolean,
-  ): void {
-    if (!isBossWave || this.grantedWaves.has(waveNumber)) return;
-    const reward = upgradeForBossWave(waveNumber);
-    if (!reward) return;
-
+  private grant(loop: EventLoop<Events>, upgradeId: UpgradeId): void {
+    const waveNumber = this.pendingWave;
+    if (!waveNumber) return;
+    this.pendingWave = undefined;
     this.grantedWaves.add(waveNumber);
-    if (!this.upgrades.includes(reward.id)) {
-      this.upgrades.push(reward.id);
-    }
+    if (!this.upgrades.includes(upgradeId)) this.upgrades.push(upgradeId);
     loop.emit({
       type: "upgrade:granted",
       waveNumber,
-      upgradeId: reward.id,
+      upgradeId,
       weaponLevel: this.weaponLevel,
       upgrades: [...this.upgrades],
     });

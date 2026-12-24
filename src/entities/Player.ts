@@ -32,6 +32,7 @@ function clamp(value: number, min: number, max: number): number {
  * temporary pickup timers, and permanent boss upgrades.
  */
 export class Player {
+  private stage: Events["boss:aftermath"]["stage"] | undefined;
   private x = playerConfig.startX;
   private y = playerConfig.startY;
   private moveX: AxisInput = 0;
@@ -58,6 +59,12 @@ export class Player {
   /** Subscribe to input, campaign progression, simulation phases, damage, and render snapshots. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      loop.on("boss:aftermath", ({ stage }) => {
+        this.stage = stage;
+        this.x = playerConfig.startX;
+        this.y = playerConfig.startY;
+        this.releaseControls();
+      }),
       loop.on("input:move", ({ x, y }) => {
         this.moveX = x;
         this.moveY = y;
@@ -70,11 +77,7 @@ export class Player {
         // Preserve a tap that began and ended between simulation ticks.
         this.fireHeld = false;
       }),
-      loop.on("run:pauseChanged", () => {
-        this.moveX = 0;
-        this.moveY = 0;
-        this.fireQueued = this.fireHeld = false;
-      }),
+      loop.on("run:pauseChanged", () => this.releaseControls()),
       loop.on("wave:start", ({ waveNumber, seamless }) =>
         this.handleWaveStart(waveNumber, seamless),
       ),
@@ -93,12 +96,20 @@ export class Player {
     ]);
   }
 
+  /** Discard steering and queued shots at an input boundary. */
+  private releaseControls() {
+    this.moveX = this.moveY = 0;
+    this.fireHeld = this.fireQueued = false;
+  }
   /** Reset buffered shots on wave entry, keep seamless steering, and grant boss-entry Aegis shield. */
   private handleWaveStart(waveNumber: number, seamless?: boolean): void {
+    if (this.stage) {
+      this.stage = undefined;
+      this.x = playerConfig.startX;
+      this.y = playerConfig.startY;
+    }
     if (!seamless) {
-      this.fireQueued = this.fireHeld = false;
-      this.moveX = 0;
-      this.moveY = 0;
+      this.releaseControls();
     }
     const stats = computePlayerStats(
       this.upgrades,
@@ -159,7 +170,8 @@ export class Player {
    * aimed enemies, and emit straight-up shots on the simulation clock.
    */
   private step(loop: EventLoop<Events>): void {
-    this.advanceTimers(loop);
+    if (this.stage === "destroying") return;
+    if (!this.stage) this.advanceTimers(loop);
     const stats = computePlayerStats(
       this.upgrades,
       this.tempOverchargeTicks > 0,
@@ -180,6 +192,7 @@ export class Player {
 
     loop.emit({ type: "player:position", x: this.x, y: this.y });
 
+    if (this.stage) return;
     if (this.fireQueued || (this.fireHeld && --this.repeatInTicks <= 0)) {
       this.repeatInTicks = playerConfig.fireIntervalTicks;
       this.fireQueued = false;
