@@ -236,7 +236,7 @@ export class Player {
   /** Apply one unprotected hit, consuming a temporary shield first if active. */
   private applyHit(
     loop: EventLoop<Events>,
-    source: "enemy" | "enemy-projectile",
+    source: Events["player:hit"]["source"],
   ): void {
     if (this.lives <= 0 || this.invulnerabilityTicks > 0) return;
 

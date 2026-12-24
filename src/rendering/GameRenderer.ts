@@ -1,5 +1,7 @@
+import { drawPlayerAuras } from "./playerAuras";
 import type Phaser from "phaser";
-import { playerConfig } from "../config";
+import { drawSatellite } from "./satellite";
+import { satelliteConfig, playerConfig } from "../config";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -14,6 +16,7 @@ import type {
   ProjectileSnapshot,
 } from "../events/types";
 import {
+  drawSideWarning,
   drawArmorPips,
   drawBossWarning,
   drawPickupShape,
@@ -28,11 +31,6 @@ const shakeDurationTicks = 6;
 const playerHullColor = 0x72ebd9;
 const shieldBlinkPeriodTicks = 6;
 const shieldBlinkHalfPeriod = shieldBlinkPeriodTicks / 2;
-const shieldRingRadius = playerConfig.halfWidth + 7;
-const tempShieldColor = 0x4da6ff;
-const tempShieldRingRadius = playerConfig.halfWidth + 11;
-const overchargeColor = 0xffc940;
-
 interface Explosion {
   readonly x: number;
   readonly y: number;
@@ -50,6 +48,8 @@ export class GameRenderer {
   private shakeAmplitudePx = 0;
   private player: PlayerSnapshot | undefined;
   private enemies: readonly EnemySnapshot[] = [];
+  private incomingSide?: "left" | "right";
+  private satellite: Events["render:satellite"]["satellite"];
   private boss: BossSnapshot | undefined;
   private pickups: readonly PickupSnapshot[] = [];
   private projectiles: readonly ProjectileSnapshot[] = [];
@@ -79,6 +79,11 @@ export class GameRenderer {
   private subscribe(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       this.subscribeSnapshots(loop),
+      loop.on("satellite:destroyed", ({ x, y, projectileId }) => {
+        const radius =
+          projectileId === undefined ? 30 : satelliteConfig.blastRadius;
+        this.explosions.push({ x, y, radius, age: 0 });
+      }),
       loop.on("enemy:killed", ({ x, y, isBoss }) => {
         this.explosions.push({ x, y, radius: isBoss ? 54 : 21, age: 0 });
       }),
@@ -113,6 +118,12 @@ export class GameRenderer {
   /** Capture immutable render snapshots for the next `present` pass. */
   private subscribeSnapshots(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      loop.on("render:wave", ({ wave }) => {
+        this.incomingSide = wave.incomingSide;
+      }),
+      loop.on("render:satellite", ({ satellite }) => {
+        this.satellite = satellite;
+      }),
       loop.on("render:player", ({ player }) => {
         this.player = player;
       }),
@@ -197,12 +208,14 @@ export class GameRenderer {
     for (const enemy of this.enemies) {
       if (enemy.maxHp > 1) drawArmorPips(graphics, enemy);
     }
+    drawSatellite(graphics, this.satellite);
+    drawSideWarning(graphics, this.incomingSide);
     for (const pickup of this.pickups) drawPickupShape(graphics, pickup);
     for (const shot of this.projectiles) drawProjectileShape(graphics, shot);
     this.combatEffects.drawImpacts(graphics, this.motion.reduced);
     if (this.player && this.player.lives > 0) {
       this.drawNavigationLights(graphics, this.player);
-      this.drawPlayerAuras(graphics, this.player);
+      drawPlayerAuras(graphics, this.player);
     }
   }
 
@@ -263,35 +276,6 @@ export class GameRenderer {
         2,
         2,
       );
-    }
-  }
-
-  /** Draw post-hit invulnerability, temporary shield, and overcharge rings. */
-  private drawPlayerAuras(
-    graphics: Phaser.GameObjects.Graphics,
-    player: PlayerSnapshot,
-  ): void {
-    if (player.invulnerabilityTicks > 0) {
-      graphics.lineStyle(2, playerHullColor, 0.9);
-      graphics.strokeCircle(player.x, player.y, shieldRingRadius);
-    }
-    if (player.tempShieldTicks > 0) {
-      graphics.lineStyle(2, tempShieldColor, 0.95);
-      graphics.strokeCircle(player.x, player.y, tempShieldRingRadius);
-    }
-    // Wing rails and the central emitter signal active weapons even between volleys.
-    if (player.missileTicks > 0) {
-      graphics.fillStyle(0xff994d, 1);
-      for (const side of [-1, 1])
-        graphics.fillRect(player.x + side * 20 - 2, player.y + 3, 4, 12);
-    }
-    if (player.blastTicks > 0) {
-      graphics.lineStyle(2, 0xd995ff, 1);
-      graphics.strokeCircle(player.x, player.y - 6, 7);
-    }
-    if (player.tempOverchargeTicks > 0) {
-      graphics.lineStyle(2, overchargeColor, 0.85);
-      graphics.strokeCircle(player.x, player.y, playerConfig.halfWidth + 3);
     }
   }
 }

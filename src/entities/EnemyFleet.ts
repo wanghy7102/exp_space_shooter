@@ -1,4 +1,11 @@
-import { enemyConfig, playerConfig, projectileConfig } from "../config";
+import { advanceFormation, sideEntry } from "../utils/flightPaths";
+import {
+  viewport,
+  type FlightPath,
+  enemyConfig,
+  playerConfig,
+  projectileConfig,
+} from "../config";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -12,6 +19,8 @@ import type {
 } from "../events/types";
 
 interface EnemyRecord {
+  readonly path?: FlightPath;
+  diveX?: number;
   readonly id: number;
   readonly kind: EnemyKind;
   readonly spawnX: number;
@@ -66,6 +75,9 @@ export class EnemyFleet {
       loop.on("enemy:spawn", (event) => this.spawnEnemy(event)),
       loop.on("move", () => this.stepAll(loop)),
       loop.on("collectColliders", () => this.emitColliders(loop)),
+      loop.on("collision:blastHitEnemy", ({ enemyId, damage }) =>
+        this.damageEnemy(loop, enemyId, damage),
+      ),
       loop.on("collision:playerShotHitEnemy", ({ enemyId, damage }) =>
         this.damageEnemy(loop, enemyId, damage),
       ),
@@ -84,14 +96,14 @@ export class EnemyFleet {
     const speedMultiplier = Math.max(0.5, event.speedMultiplier ?? 1);
     this.enemies.set(event.enemyId, {
       id: event.enemyId,
+      path: event.path,
       kind: event.kind,
       spawnX: event.x,
       maxHp,
       hp: maxHp,
       speedMultiplier,
       dropPickup: event.dropPickup,
-      x: event.x,
-      y: event.y,
+      ...sideEntry(event),
       ageTicks: 0,
       fireCooldownTicks: Math.max(
         15,
@@ -104,7 +116,11 @@ export class EnemyFleet {
   private stepAll(loop: EventLoop<Events>): void {
     for (const enemy of Array.from(this.enemies.values())) {
       this.advanceEnemy(enemy);
-      if (enemy.y > enemyConfig.escapeY) {
+      if (
+        enemy.y > enemyConfig.escapeY ||
+        enemy.x < -enemyConfig.halfWidth ||
+        enemy.x > viewport.width + enemyConfig.halfWidth
+      ) {
         this.enemies.delete(enemy.id);
         loop.emit({
           type: "enemy:escaped",
@@ -122,6 +138,10 @@ export class EnemyFleet {
   /** Update position for one enemy based on its movement archetype and speed multiplier. */
   private advanceEnemy(enemy: EnemyRecord): void {
     enemy.ageTicks += 1;
+    if (enemy.path) {
+      advanceFormation(enemy, enemy.path, this.targetX);
+      return;
+    }
     if (enemy.kind === "straight") {
       enemy.y += enemyConfig.straightSpeedPxPerTick * enemy.speedMultiplier;
       return;

@@ -1,4 +1,9 @@
-import { waveOneSchedule, type EnemySpawnSpec } from "../config";
+import {
+  viewport,
+  formationConfig,
+  waveOneSchedule,
+  type EnemySpawnSpec,
+} from "../config";
 import type { BossWaveSpec } from "./campaign";
 
 export interface WaveDefinition {
@@ -92,19 +97,6 @@ const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
   },
 };
 
-const formationLanes = {
-  vWing: [240, 160, 320, 80, 400],
-  flankers: [80, 400, 160, 320, 240],
-  crossfire: [80, 400, 240, 160, 320],
-} as const;
-
-type FormationName = keyof typeof formationLanes;
-const formationOrder: readonly FormationName[] = [
-  "vWing",
-  "flankers",
-  "crossfire",
-];
-
 /** Choose a deterministic optional pickup drop for a wave enemy slot. */
 function pickDropKind(
   waveNumber: number,
@@ -120,58 +112,83 @@ function pickDropKind(
   return undefined;
 }
 
-/** Map a sub-wave enemy slot to a recognizable formation X coordinate and stagger tick. */
-function formationSlot(
-  formation: FormationName,
-  slotIndex: number,
-  waveOffset: number,
-): { readonly x: number; readonly tickOffset: number } {
-  const lanes = formationLanes[formation];
-  const baseX = lanes[slotIndex % lanes.length] ?? 240;
-  // Slightly mirror pairs across waves for variety without breaking readability.
-  const x = waveOffset % 2 === 1 ? 480 - baseX : baseX;
-  if (formation === "vWing") {
-    const pairStep = Math.ceil(slotIndex / 2);
-    return { x, tickOffset: pairStep * 20 };
+type Formation = "row" | "wing" | "left" | "right" | "escort";
+const patterns: readonly Formation[] = [
+  "escort",
+  "left",
+  "wing",
+  "right",
+  "row",
+];
+
+/** Introduce one maneuver at a time before combining them in later sectors. */
+function formationFor(wave: number, group: number): Formation {
+  if (wave === 2) return group === 0 ? "row" : "left";
+  if (wave === 3) return group === 0 ? "wing" : "right";
+  if (wave === 4) return group === 0 ? "escort" : "wing";
+  return patterns[(wave + group) % patterns.length] ?? "row";
+}
+
+/** Offset arrivals in ticks so common flight speed holds rows, diagonals and chevrons. */
+function slotFor(
+  formation: Formation,
+  index: number,
+  size: number,
+): EnemySpawnSpec {
+  const offset = index - (size - 1) / 2;
+  const x = viewport.width / 2 + offset * formationConfig.laneSpacing;
+  if (formation === "left" || formation === "right") {
+    return {
+      path: formation,
+      x,
+      tick: index * 20,
+      kind: index === size - 1 ? "shooter" : "zigzag",
+    };
   }
-  if (formation === "flankers") {
-    const pairStep = Math.floor(slotIndex / 2);
-    return { x, tickOffset: pairStep * 26 };
+  if (formation === "escort" && index === Math.floor(size / 2)) {
+    // The gunner trails a bodyguard in the same lane until the escort dives.
+    return { path: "gunner", x, tick: 32, kind: "shooter" };
   }
   return {
-    x,
-    tickOffset: Math.floor(slotIndex / 2) * 24 + (slotIndex % 2) * 8,
+    path: formation,
+    x:
+      formation === "escort" && index === Math.floor(size / 2) - 1
+        ? x + formationConfig.laneSpacing
+        : x,
+    tick: formation === "wing" ? Math.floor(Math.abs(offset) * 25) : 0,
+    kind: formation === "row" ? "straight" : "zigzag",
   };
 }
 
 /** Build deterministic escalating enemy formations for non-boss waves. */
 function buildStandardWave(waveNumber: number, sector: number): WaveDefinition {
   const stepInSector = ((waveNumber - 1) % 5) + 1;
-  const enemyCount = Math.min(13, 5 + sector + stepInSector);
-  const subWaveGapTicks = Math.max(48, 66 - sector * 3);
-  const halfIndex = Math.ceil(enemyCount / 2);
+  const enemyCount = Math.min(
+    13,
+    5 + sector + stepInSector - Number(sector === 1),
+  );
+
+  const groupGapTicks =
+    waveNumber === 2 ? 176 : Math.max(118, 160 - sector * 7);
   const baseHp = Math.min(4, Math.ceil((sector + 1) / 2));
   const speedMultiplier = Number(
     (1 + (sector - 1) * 0.06 + (stepInSector - 1) * 0.02).toFixed(2),
   );
-  const kinds = ["straight", "zigzag", "shooter"] as const;
   const enemies: EnemySpawnSpec[] = [];
-
-  for (let i = 0; i < enemyCount; i++) {
-    const inSecondGroup = i >= halfIndex;
-    const localIdx = inSecondGroup ? i - halfIndex : i;
-    const formation =
-      formationOrder[(waveNumber + (inSecondGroup ? 1 : 0)) % 3] ?? "vWing";
-    const slot = formationSlot(formation, localIdx, waveNumber);
-    const groupStartTick = inSecondGroup
-      ? 24 + Math.ceil(halfIndex / 2) * 26 + subWaveGapTicks
-      : 24;
-    const tick = groupStartTick + slot.tickOffset;
-    const kind =
-      kinds[(i + (inSecondGroup ? 1 : 0)) % kinds.length] ?? "straight";
-    const hp = sector === 5 && i % 2 === 1 ? 4 : baseHp;
-    const dropPickup = pickDropKind(waveNumber, stepInSector, i, enemyCount);
-    enemies.push({ tick, kind, x: slot.x, hp, speedMultiplier, dropPickup });
+  // Leave at least three ships for each remaining flight.
+  const groups = Math.ceil(enemyCount / 5);
+  for (let group = 0; group < groups; group++) {
+    const remaining = enemyCount - enemies.length;
+    const size = Math.min(5, remaining - 3 * (groups - group - 1));
+    const formation = formationFor(waveNumber, group);
+    for (let index = 0; index < size; index++) {
+      const i = enemies.length;
+      const slot = slotFor(formation, index, size);
+      const tick = 24 + group * groupGapTicks + slot.tick;
+      const hp = sector === 5 && i % 2 === 1 ? 4 : baseHp;
+      const dropPickup = pickDropKind(waveNumber, stepInSector, i, enemyCount);
+      enemies.push({ ...slot, tick, hp, speedMultiplier, dropPickup });
+    }
   }
   enemies.sort((a, b) => a.tick - b.tick);
   return { waveNumber, sector, enemies, boss: null };
@@ -209,55 +226,6 @@ function buildBossWave(waveNumber: number, boss: BossWaveSpec): WaveDefinition {
 /** Hand-tuned early wave overrides preserving M1 Wave 1 and M2a test invariants. */
 const earlyWaveOverrides: Readonly<Record<number, WaveDefinition>> = {
   1: { waveNumber: 1, sector: 1, enemies: waveOneSchedule, boss: null },
-  2: {
-    waveNumber: 2,
-    sector: 1,
-    enemies: [
-      // Paired flankers converging on center zigzag.
-      { tick: 24, kind: "straight", x: 100 },
-      { tick: 24, kind: "straight", x: 380 },
-      { tick: 110, kind: "zigzag", x: 240, dropPickup: "shield" },
-      // Intentional 90-tick gap between sub-waves to verify waves cannot clear early.
-      { tick: 200, kind: "shooter", x: 135 },
-      { tick: 200, kind: "shooter", x: 345 },
-      { tick: 240, kind: "zigzag", x: 240 },
-      { tick: 270, kind: "straight", x: 240 },
-    ],
-    boss: null,
-  },
-  3: {
-    waveNumber: 3,
-    sector: 1,
-    enemies: [
-      // V-wing spearhead opening.
-      { tick: 24, kind: "straight", x: 240 },
-      { tick: 44, kind: "zigzag", x: 155 },
-      { tick: 44, kind: "zigzag", x: 325, dropPickup: "overcharge" },
-      { tick: 120, kind: "shooter", x: 115 },
-      { tick: 120, kind: "shooter", x: 365 },
-      { tick: 160, kind: "straight", x: 195 },
-      { tick: 160, kind: "straight", x: 285 },
-      { tick: 205, kind: "zigzag", x: 240 },
-    ],
-    boss: null,
-  },
-  4: {
-    waveNumber: 4,
-    sector: 1,
-    enemies: [
-      // Twin pincer sweep + synchronized shooter line.
-      { tick: 24, kind: "zigzag", x: 115 },
-      { tick: 24, kind: "zigzag", x: 365 },
-      { tick: 52, kind: "straight", x: 240, dropPickup: "shield" },
-      { tick: 118, kind: "shooter", x: 120 },
-      { tick: 118, kind: "shooter", x: 240 },
-      { tick: 118, kind: "shooter", x: 360 },
-      { tick: 168, kind: "straight", x: 160 },
-      { tick: 168, kind: "straight", x: 320 },
-      { tick: 205, kind: "zigzag", x: 240, dropPickup: "overcharge" },
-    ],
-    boss: null,
-  },
   6: {
     waveNumber: 6,
     sector: 2,

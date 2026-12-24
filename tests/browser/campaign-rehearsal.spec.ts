@@ -92,10 +92,16 @@ test("rehearses all 30 waves from a new campaign and from a reloaded boss checkp
   await expect(page.getByTestId("run-status")).toHaveText("checkpoint-prompt");
   await installCampaignDriver(page);
   await expect(page.getByTestId("continue-button")).toBeFocused();
+  // Freeze before Continue so the fixture cannot score during a slow browser round trip.
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 1000)),
+  );
   await page.keyboard.press("Enter");
-  await page.clock.runFor(40);
+  await page.clock.runFor(100);
+  await expect(page.getByTestId("run-status")).toHaveText("playing");
   await expect(page.getByTestId("score")).toHaveText("0");
   await expect(page.getByTestId("lives")).toHaveText("3");
+  await page.clock.resume();
   await playWaves(page, 6, 30);
   await expect(page.getByTestId("run-outcome")).toHaveText("Victory");
   await page.keyboard.press("Shift+Tab");

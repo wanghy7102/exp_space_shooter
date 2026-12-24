@@ -6,7 +6,7 @@ export type ProjectileOwner = "player" | "enemy";
 export type RunOutcome = "wave-clear" | "game-over" | "victory";
 export type RunStatus =
   "playing" | "paused" | "title" | RunOutcome | "checkpoint-prompt";
-export type PlayerHitSource = "enemy" | "enemy-projectile";
+export type PlayerHitSource = "satellite" | "enemy" | "enemy-projectile";
 
 export interface ColliderBox {
   readonly x: number;
@@ -70,6 +70,7 @@ export interface ProjectileSnapshot {
 }
 
 export interface WaveSnapshot {
+  readonly incomingSide?: "left" | "right";
   readonly waveNumber: number;
   readonly totalWaves: number;
   readonly isBossWave: boolean;

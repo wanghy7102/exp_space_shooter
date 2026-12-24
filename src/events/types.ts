@@ -1,4 +1,4 @@
-import type { EnemyKind, PickupKind } from "../config";
+import type { EnemyKind, PickupKind, FlightPath } from "../config";
 import type { BossWaveSpec, UpgradeId } from "../config/campaign";
 import type {
   AxisInput,
@@ -18,6 +18,12 @@ import type {
   WaveBonusBreakdown,
   WaveSnapshot,
 } from "./snapshots";
+
+export interface SatelliteSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly warningTicks: number;
+}
 
 export type { EnemyKind, PickupKind, UpgradeId };
 export type {
@@ -72,9 +78,27 @@ export type Events = {
     livesRemaining: number;
     invulnerabilityTicks: number;
   };
+  "satellite:incoming": { type: "satellite:incoming"; x: number };
+  "satellite:destroyed": {
+    type: "satellite:destroyed";
+    x: number;
+    y: number;
+    projectileId?: number;
+  };
+  "collider:satellite": { type: "collider:satellite"; box: ColliderBox };
+  "render:satellite": {
+    type: "render:satellite";
+    satellite: SatelliteSnapshot | undefined;
+  };
+  "collision:blastHitEnemy": {
+    type: "collision:blastHitEnemy";
+    enemyId: number;
+    damage: number;
+  };
   "player:defeated": { type: "player:defeated" };
   "enemy:spawn": {
     type: "enemy:spawn";
+    path?: FlightPath;
     enemyId: number;
     kind: EnemyKind;
     x: number;

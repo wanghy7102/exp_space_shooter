@@ -1,3 +1,4 @@
+import { satelliteConfig } from "../config";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -60,6 +61,7 @@ function boxesOverlap(a: ColliderBox, b: ColliderBox): boolean {
  * collision outcomes during `resolveCollisions`.
  */
 export class CollisionResolver {
+  private satellite?: ColliderBox;
   private playerBox: ColliderBox | undefined;
   private readonly enemies: EnemyCandidate[] = [];
   private readonly playerProjectiles: ProjectileCandidate[] = [];
@@ -70,6 +72,9 @@ export class CollisionResolver {
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("collectColliders", () => this.resetCandidates()),
+      loop.on("collider:satellite", ({ box }) => {
+        this.satellite = box;
+      }),
       loop.on("collider:player", ({ box }) => {
         this.playerBox = box;
       }),
@@ -92,6 +97,7 @@ export class CollisionResolver {
 
   /** Clear candidates at the start of each tick's collection phase. */
   private resetCandidates(): void {
+    this.satellite = undefined;
     this.playerBox = undefined;
     this.enemies.length = 0;
     this.playerProjectiles.length = 0;
@@ -101,9 +107,47 @@ export class CollisionResolver {
 
   /** Resolve player shots, then hazards, then pickup collection in deterministic order. */
   private resolve(loop: EventLoop<Events>): void {
+    this.resolveSatellite(loop);
     const destroyedEnemies = this.resolvePlayerShots(loop);
     this.resolvePlayerHazards(loop, destroyedEnemies);
     this.resolvePlayerPickups(loop);
+  }
+
+  /** A direct shot disarms contact first. Apply splash before matching the remaining bolts. */
+  private resolveSatellite(loop: EventLoop<Events>): void {
+    const box = this.satellite;
+    if (!box) return;
+    const { x, y } = box;
+    const index = this.playerProjectiles.findIndex((shot) =>
+      boxesOverlap(shot.box, box),
+    );
+    if (index < 0) {
+      if (this.playerBox && boxesOverlap(this.playerBox, box)) {
+        loop.emit({ type: "satellite:destroyed", x, y });
+        loop.emit({ type: "player:hit", source: "satellite" });
+      }
+      return;
+    }
+    const shot = this.playerProjectiles.splice(index, 1)[0];
+    if (!shot) return;
+    const { projectileId } = shot;
+    loop.emit({ type: "projectile:consume", projectileId });
+    loop.emit({ type: "satellite:destroyed", x, y, projectileId });
+    // Update this phase's candidates too. Fleet reactions drain after this handler.
+    for (const [i, enemy] of this.enemies.entries()) {
+      if (
+        Math.hypot(enemy.box.x - x, enemy.box.y - y) >
+        satelliteConfig.blastRadius
+      )
+        continue;
+      const damage = Math.min(enemy.hp, satelliteConfig.damage);
+      loop.emit({
+        type: "collision:blastHitEnemy",
+        enemyId: enemy.enemyId,
+        damage,
+      });
+      this.enemies[i] = { ...enemy, hp: enemy.hp - damage };
+    }
   }
 
   /**
@@ -112,12 +156,10 @@ export class CollisionResolver {
    * damage through destroyed enemies until damage is depleted.
    */
   private resolvePlayerShots(loop: EventLoop<Events>): Set<number> {
-    const remainingHp = new Map<number, number>();
-    for (const enemy of this.enemies) {
-      remainingHp.set(enemy.enemyId, enemy.hp);
-    }
     const destroyedEnemies = new Set<number>();
-
+    const remainingHp = new Map(this.enemies.map((e) => [e.enemyId, e.hp]));
+    for (const enemy of this.enemies)
+      if (enemy.hp === 0) destroyedEnemies.add(enemy.enemyId);
     for (const shot of this.playerProjectiles) {
       const candidates = this.enemies
         .filter(

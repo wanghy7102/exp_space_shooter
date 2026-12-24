@@ -52,6 +52,10 @@ export class ScoringSystem {
       loop.on("projectile:spawn", ({ owner }) => {
         if (owner === "player") this.waveShotsFired += 1;
       }),
+      loop.on("satellite:destroyed", ({ projectileId }) => {
+        if (projectileId !== undefined)
+          this.waveHitProjectiles.add(projectileId);
+      }),
       loop.on("collision:playerShotHitEnemy", ({ projectileId, enemyId }) => {
         this.waveHitProjectiles.add(projectileId);
         // Keep active combos alive while landing hits on a boss.

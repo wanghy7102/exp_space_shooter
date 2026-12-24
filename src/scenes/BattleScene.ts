@@ -1,3 +1,4 @@
+import { Satellite } from "../entities/Satellite";
 import Phaser from "phaser";
 import { viewport } from "../config";
 import { CombatAudio } from "../audio/CombatAudio";
@@ -62,6 +63,7 @@ function wireDomain(
       initialWeaponLevel: start.initialWeaponLevel,
     }).connect(loop),
     new EnemyFleet().connect(loop),
+    new Satellite().connect(loop),
     new Boss().connect(loop),
     new PickupPool().connect(loop),
     new ProjectilePool().connect(loop),
