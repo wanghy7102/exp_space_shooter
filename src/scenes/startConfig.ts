@@ -1,3 +1,4 @@
+import { maxWeaponLevel } from "../config/weapons";
 import { playerConfig } from "../config";
 import {
   campaignConfig,
@@ -15,6 +16,7 @@ export interface StartConfig {
   readonly startWave: number;
   readonly initialLives: number;
   readonly initialScore: number;
+  readonly initialWeaponLevel?: number;
   readonly initialUpgrades: readonly UpgradeId[];
   readonly initialStatus: RunStatus;
 }
@@ -55,6 +57,8 @@ function readFixtureParams(search: string) {
     startWave: startWave ?? 1,
     initialLives,
     initialScore,
+    initialWeaponLevel:
+      parseBoundedInt(params.get("weaponLevel"), 0, maxWeaponLevel) ?? 0,
     initialUpgrades: upgradeCatalog.slice(0, upgradeCount).map((u) => u.id),
   };
 }
@@ -69,6 +73,7 @@ function fromCheckpoint(
     initialLives: playerConfig.initialLives,
     initialScore: 0,
     initialUpgrades: [...loaded.upgrades],
+    initialWeaponLevel: loaded.weaponLevel,
     initialStatus,
   };
 }
@@ -99,6 +104,7 @@ export function resolveStartConfig(
     initialLives: fixture.initialLives,
     initialScore: fixture.initialScore,
     initialUpgrades: fixture.initialUpgrades,
+    initialWeaponLevel: fixture.initialWeaponLevel,
     initialStatus: "playing",
   };
 }

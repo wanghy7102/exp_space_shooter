@@ -125,7 +125,13 @@ export type Events = {
     kind: PickupKind;
   };
   "pickup:expired": { type: "pickup:expired"; kind: PickupKind };
+  "loadout:changed": {
+    type: "loadout:changed";
+    upgrades: readonly UpgradeId[];
+    weaponLevel: number;
+  };
   "upgrade:granted": {
+    weaponLevel: number;
     type: "upgrade:granted";
     waveNumber: number;
     upgradeId: UpgradeId;
@@ -140,6 +146,8 @@ export type Events = {
     vy: number;
     damage?: number;
     halfWidth?: number;
+    effect?: ProjectileSnapshot["effect"];
+    secondary?: boolean;
     pierce?: boolean;
   };
   "projectile:consume": { type: "projectile:consume"; projectileId: number };

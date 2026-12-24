@@ -10,7 +10,19 @@ import {
 } from "../events/EventLoop";
 import type { CheckpointRecord, Events } from "../events/types";
 
+import { maxWeaponLevel } from "../config/weapons";
 const checkpointVersion = 1;
+
+/** Pre-M7 records omit the level and resume with a single cannon. */
+function validLevel(level: unknown): boolean {
+  return (
+    level === undefined ||
+    (typeof level === "number" &&
+      Number.isInteger(level) &&
+      level >= 0 &&
+      level <= maxWeaponLevel)
+  );
+}
 
 /** Validate an untrusted parsed value against the versioned checkpoint schema. */
 export function isValidCheckpoint(value: unknown): value is CheckpointRecord {
@@ -20,6 +32,7 @@ export function isValidCheckpoint(value: unknown): value is CheckpointRecord {
   if (typeof candidate.completedBossWave !== "number") return false;
   if (!isBossWaveNumber(candidate.completedBossWave)) return false;
   if (typeof candidate.campaignCompleted !== "boolean") return false;
+  if (!validLevel(candidate.weaponLevel)) return false;
   if (!isValidUpgradeList(candidate.upgrades)) return false;
   return isValidNextWaveField(
     candidate.completedBossWave,
@@ -85,8 +98,8 @@ export class CheckpointSystem {
   /** Subscribe to upgrade grants, storage acknowledgments, and render snapshots. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("upgrade:granted", ({ waveNumber, upgrades }) =>
-        this.requestSave(loop, waveNumber, upgrades),
+      loop.on("upgrade:granted", ({ waveNumber, upgrades, weaponLevel }) =>
+        this.requestSave(loop, waveNumber, weaponLevel, upgrades),
       ),
       loop.on("checkpoint:saved", ({ checkpoint }) => {
         this.latestCheckpoint = checkpoint;
@@ -112,11 +125,13 @@ export class CheckpointSystem {
   private requestSave(
     loop: EventLoop<Events>,
     waveNumber: number,
+    weaponLevel: number,
     upgrades: readonly CheckpointRecord["upgrades"][number][],
   ): void {
     const campaignCompleted = waveNumber >= campaignConfig.totalWaves;
     const checkpoint: CheckpointRecord = {
       version: checkpointVersion,
+      ...(weaponLevel > 0 ? { weaponLevel } : {}),
       completedBossWave: waveNumber,
       nextWave: campaignCompleted ? null : waveNumber + 1,
       upgrades: [...upgrades],

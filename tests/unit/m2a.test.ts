@@ -263,7 +263,22 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     world.stepTicks(1);
     expect(world.snapshot.player?.shotDamage).toBe(3);
 
-    world.stepTicks(pickupConfig.overchargeDurationTicks);
+    // Isolate timer expiry from the weapon reset that now occurs on life loss.
+    // Clear the two aimed shooters on entry and steer outside the contact lanes.
+    world.loop.emit({ type: "input:move", x: -1, y: 0 });
+    for (let tick = 0; tick < pickupConfig.overchargeDurationTicks; tick++) {
+      world.stepTicks(1);
+      for (const enemy of world.snapshot.enemies) {
+        if (enemy.kind === "shooter")
+          world.loop.emit({
+            type: "collision:playerShotHitEnemy",
+            projectileId: 1000 + enemy.id,
+            enemyId: enemy.id,
+            damage: enemy.hp,
+          });
+      }
+    }
+    expect(world.snapshot.player?.lives).toBe(3);
     expect(pickupExpired).toEqual(["overcharge"]);
     expect(world.snapshot.player?.shotDamage).toBe(2);
     expect(world.snapshot.player?.upgrades).toEqual(["plasma-core-1"]);

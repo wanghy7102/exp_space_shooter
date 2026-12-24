@@ -127,6 +127,7 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
     const saved = new CheckpointStorage(fake.storage).load().checkpoint;
     expect(saved).toEqual({
       version: 1,
+      weaponLevel: 4,
       completedBossWave: 30,
       nextWave: null,
       upgrades: upgradeCatalog.map((u) => u.id),

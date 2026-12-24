@@ -82,8 +82,9 @@ export class GameRenderer {
       loop.on("enemy:killed", ({ x, y, isBoss }) => {
         this.explosions.push({ x, y, radius: isBoss ? 54 : 21, age: 0 });
       }),
-      loop.on("projectile:spawn", ({ owner, x, y }) => {
-        if (owner === "player") this.combatEffects.triggerMuzzle(x, y);
+      loop.on("projectile:spawn", ({ owner, x, y, secondary }) => {
+        if (owner === "player" && !secondary)
+          this.combatEffects.triggerMuzzle(x, y);
       }),
       loop.on("collision:playerShotHitEnemy", ({ x, y }) => {
         if (x !== undefined && y !== undefined) {
@@ -277,6 +278,16 @@ export class GameRenderer {
     if (player.tempShieldTicks > 0) {
       graphics.lineStyle(2, tempShieldColor, 0.95);
       graphics.strokeCircle(player.x, player.y, tempShieldRingRadius);
+    }
+    // Wing rails and the central emitter signal active weapons even between volleys.
+    if (player.missileTicks > 0) {
+      graphics.fillStyle(0xff994d, 1);
+      for (const side of [-1, 1])
+        graphics.fillRect(player.x + side * 20 - 2, player.y + 3, 4, 12);
+    }
+    if (player.blastTicks > 0) {
+      graphics.lineStyle(2, 0xd995ff, 1);
+      graphics.strokeCircle(player.x, player.y - 6, 7);
     }
     if (player.tempOverchargeTicks > 0) {
       graphics.lineStyle(2, overchargeColor, 0.85);

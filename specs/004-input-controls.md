@@ -6,7 +6,7 @@ Use WASD or the arrow keys to steer in all four directions across the full scree
 
 ## M6 sustained fire
 
-A tap fires once even between ticks. Holding Space repeats straight-up fire every 10 simulation ticks (initial tuning, six shots per second). Ignore browser repeats. Release stops repetition. Carry held input through seamless transitions. Pause, blur and run end clear held input. Resume requires a fresh press. Focused menu buttons retain native Space activation.
+A tap fires one volley even between ticks. Holding Space repeats the current weapon pattern every 10 simulation ticks (initial tuning, six shots per second). Ignore browser repeats. Release stops repetition. Carry held input through seamless transitions. Pause, blur and run end clear held input. Resume requires a fresh press. Focused menu buttons retain native Space activation.
 
 ## Proposed input testing
 
