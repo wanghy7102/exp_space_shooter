@@ -2,10 +2,10 @@ export const hudSelectors = {
   waveNumber: "wave-number",
   lives: "lives",
   score: "score",
-  combo: "combo",
+
   remaining: "enemies-remaining",
   shield: "shield-status",
-  pickupBadge: "pickup-status",
+
   upgradesCount: "upgrades-count",
   storageNotice: "storage-notice",
   bossHud: "boss-hud",
@@ -13,9 +13,6 @@ export const hudSelectors = {
   bossWarning: "boss-warning",
   bossHpFill: "boss-hp-fill",
   runStatus: "run-status",
-  waveBanner: "wave-banner",
-  waveBannerTitle: "wave-banner-title",
-  waveBannerBonus: "wave-banner-bonus",
   overlay: "run-overlay",
   outcome: "run-outcome",
   detail: "run-detail",

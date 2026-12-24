@@ -7,8 +7,8 @@ export const simulationConfig = {
   maxCatchUpMs: 100,
 } as const;
 
-const playerWidth = 28;
-const playerHeight = 28;
+const playerWidth = 56;
+const playerHeight = 56;
 const playerHalfWidth = playerWidth / 2;
 const playerHalfHeight = playerHeight / 2;
 
@@ -19,6 +19,9 @@ const playerHalfHeight = playerHeight / 2;
  */
 export const playerConfig = {
   width: playerWidth,
+  // Inset the contact box to ignore sparse wing tips and engine glow.
+  hitHalfWidth: Math.round(playerHalfWidth * 0.625),
+  hitHalfHeight: Math.round(playerHalfHeight * 0.625),
   height: playerHeight,
   halfWidth: playerHalfWidth,
   halfHeight: playerHalfHeight,
@@ -28,6 +31,7 @@ export const playerConfig = {
   maxX: viewport.width - playerHalfWidth,
   minY: playerHalfHeight,
   maxY: viewport.height - playerHalfHeight,
+  fireIntervalTicks: 10,
   speedPxPerTick: 4, // 240 px/s
   initialLives: 3,
   invulnerabilityDurationTicks: 90, // 1.5 s at 60 Hz
@@ -56,14 +60,17 @@ export const projectileConfig = {
   },
 } as const;
 
-const enemyWidth = 28;
-const enemyHeight = 24;
+const enemyWidth = 56;
+const enemyHeight = 48;
 const enemyHalfWidth = enemyWidth / 2;
 const enemyHalfHeight = enemyHeight / 2;
 
 /** Provisional M1 enemy movement and firing tuning (rates per 60 Hz tick). */
 export const enemyConfig = {
   width: enemyWidth,
+  // Inset the contact box to ignore sparse wing tips and engine glow.
+  hitHalfWidth: Math.round(enemyHalfWidth * 0.8),
+  hitHalfHeight: Math.round(enemyHalfHeight * 0.8),
   height: enemyHeight,
   halfWidth: enemyHalfWidth,
   halfHeight: enemyHalfHeight,

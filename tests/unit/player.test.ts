@@ -19,6 +19,24 @@ describe("Player movement, firing, and damage", () => {
     expect(moveAndMeasure(0, 1, 300)?.y).toBe(playerConfig.maxY);
   });
 
+  it("keeps the repeat interval across seamless transitions and stops on release", () => {
+    const world = createTestWorld(idleWave);
+    const shots: number[] = [];
+    world.loop.on("projectile:spawn", ({ owner, x }) => {
+      if (owner === "player") shots.push(x);
+    });
+    world.loop.emit({ type: "input:fire" });
+    world.stepTicks(5);
+    world.loop.emit({ type: "wave:start", waveNumber: 2, seamless: true });
+    world.stepTicks(5);
+    expect(shots).toEqual([playerConfig.startX]);
+    world.stepTicks(1);
+    expect(shots).toEqual([playerConfig.startX, playerConfig.startX]);
+    world.loop.emit({ type: "input:releaseFire" });
+    world.stepTicks(20);
+    expect(shots).toHaveLength(2);
+  });
+
   it("normalizes diagonal movement speed", () => {
     const world = createTestWorld(idleWave);
     world.loop.emit({ type: "input:move", x: 1, y: -1 });

@@ -22,7 +22,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Own player position, queued manual fire, remaining lives, invulnerability,
+ * Own player position, sustained fire, remaining lives, invulnerability,
  * temporary pickup timers, and permanent boss upgrades.
  */
 export class Player {
@@ -31,6 +31,8 @@ export class Player {
   private moveX: AxisInput = 0;
   private moveY: AxisInput = 0;
   private fireQueued = false;
+  private fireHeld = false;
+  private repeatInTicks = 0;
   private lives: number;
   private invulnerabilityTicks = 0;
   private tempShieldTicks = 0;
@@ -52,11 +54,16 @@ export class Player {
       }),
       loop.on("input:fire", () => {
         this.fireQueued = true;
+        this.fireHeld = true;
+      }),
+      loop.on("input:releaseFire", () => {
+        // Preserve a tap that began and ended between simulation ticks.
+        this.fireHeld = false;
       }),
       loop.on("run:pauseChanged", () => {
         this.moveX = 0;
         this.moveY = 0;
-        this.fireQueued = false;
+        this.fireQueued = this.fireHeld = false;
       }),
       loop.on("wave:start", ({ waveNumber, seamless }) =>
         this.handleWaveStart(waveNumber, seamless),
@@ -74,8 +81,8 @@ export class Player {
 
   /** Reset buffered shots on wave entry, keep seamless steering, and grant boss-entry Aegis shield. */
   private handleWaveStart(waveNumber: number, seamless?: boolean): void {
-    this.fireQueued = false;
     if (!seamless) {
+      this.fireQueued = this.fireHeld = false;
       this.moveX = 0;
       this.moveY = 0;
     }
@@ -127,7 +134,7 @@ export class Player {
 
   /**
    * Advance timers, move within clamped bounds, publish player position for
-   * aimed enemies, and emit at most one straight-up shot per Space press.
+   * aimed enemies, and emit straight-up shots on the simulation clock.
    */
   private step(loop: EventLoop<Events>): void {
     this.advanceTimers(loop);
@@ -151,7 +158,8 @@ export class Player {
 
     loop.emit({ type: "player:position", x: this.x, y: this.y });
 
-    if (this.fireQueued) {
+    if (this.fireQueued || (this.fireHeld && --this.repeatInTicks <= 0)) {
+      this.repeatInTicks = playerConfig.fireIntervalTicks;
       this.fireQueued = false;
       loop.emit({
         type: "projectile:spawn",
@@ -175,8 +183,8 @@ export class Player {
       box: {
         x: this.x,
         y: this.y,
-        halfWidth: playerConfig.halfWidth,
-        halfHeight: playerConfig.halfHeight,
+        halfWidth: playerConfig.hitHalfWidth,
+        halfHeight: playerConfig.hitHalfHeight,
       },
     });
   }

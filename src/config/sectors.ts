@@ -93,9 +93,9 @@ const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
 };
 
 const formationLanes = {
-  vWing: [240, 165, 315, 95, 385],
-  flankers: [105, 375, 165, 315, 240],
-  crossfire: [130, 350, 240, 185, 295],
+  vWing: [240, 160, 320, 80, 400],
+  flankers: [80, 400, 160, 320, 240],
+  crossfire: [80, 400, 240, 160, 320],
 } as const;
 
 type FormationName = keyof typeof formationLanes;

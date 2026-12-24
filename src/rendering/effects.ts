@@ -18,12 +18,12 @@ const bossBarAlertColor = 0xffe066;
 
 const muzzleFlashTicks = 3;
 const hitSparkTicks = 5;
-const bossBarMarginX = 36;
+const bossBarMarginX = 128;
 const bossBar = {
   x: bossBarMarginX,
-  y: 12,
+  y: 17,
   width: viewport.width - bossBarMarginX * 2,
-  height: 10,
+  height: 5,
 } as const;
 
 interface Star {
@@ -109,6 +109,11 @@ export class CombatEffects {
   /** Spawn impact sparks at the exact collision coordinate. */
   triggerHitSpark(x: number, y: number): void {
     this.sparks.push({ x, y, age: 0 });
+  }
+
+  /** Match the margin starfield to the same pause-aware simulation clock. */
+  get marginOffsetPx(): number {
+    return (this.starScrollTick * 0.25) % 320;
   }
 
   /** Paint the two-layer parallax starfield behind all ships and explosions. */

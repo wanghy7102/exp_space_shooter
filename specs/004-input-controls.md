@@ -4,9 +4,9 @@
 
 Use WASD or the arrow keys to steer in all four directions across the full screen. See [Gameplay](001-gameplay.md).
 
-## Approved manual fire
+## M6 sustained fire
 
-Press Space to fire straight up once regardless of movement. Ignore repeated input while held. Releasing and pressing again fires a second shot.
+A tap fires once even between ticks. Holding Space repeats straight-up fire every 10 simulation ticks (initial tuning, six shots per second). Ignore browser repeats. Release stops repetition. Carry held input through seamless transitions. Pause, blur and run end clear held input. Resume requires a fresh press. Focused menu buttons retain native Space activation.
 
 ## Proposed input testing
 
@@ -14,5 +14,5 @@ Test both key layouts, held input, release and lost focus in Chromium.
 
 ## Acceptance
 
-- [ ] Holding Space produces one shot. Releasing and pressing it again produces a second.
+- [ ] Verify cadence and release with upgraded weapons on fixed ticks. Check multiple visible shots in Chromium.
 - [ ] Verify all four directions with each layout and no stuck keys after focus loss.

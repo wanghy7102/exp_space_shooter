@@ -151,12 +151,13 @@ test("steers with WASD and arrows and clamps at all four edges", async ({
   expect(errors).toEqual([]);
 });
 
-test("fires once per Space press and clears held keys on blur", async ({
+test("fires repeatedly while held and clears held keys on blur", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
+  await page.clock.install();
   await page.goto("./");
   await startCampaign(page);
   const canvas = page.locator("canvas");
@@ -164,26 +165,31 @@ test("fires once per Space press and clears held keys on blur", async ({
   await expect(canvas).toBeVisible();
   await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
 
+  // Freeze real time so screenshot latency cannot add firing ticks.
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 500)),
+  );
   const fireStart = await readPlayerBounds(page);
 
-  // Holding Space must fire exactly ONE shot.
+  // Two shots should separate before the third is due.
   await page.keyboard.down("Space");
-  await page.waitForTimeout(300);
+  await page.clock.runFor(270);
   const bandsWhileHeld = await countCyanBandsAbove(page, fireStart!.minY - 6);
-  expect(bandsWhileHeld).toBe(1);
+  expect(bandsWhileHeld).toBe(2);
   await page.keyboard.up("Space");
 
-  // Releasing and pressing Space again fires a second distinct shot.
-  await page.waitForTimeout(100);
+  // Releasing and pressing Space again fires a third distinct shot.
+  await page.clock.runFor(100);
   await page.keyboard.down("Space");
-  await page.waitForTimeout(120);
+  await page.clock.runFor(120);
   const bandsAfterSecondPress = await countCyanBandsAbove(
     page,
     fireStart!.minY - 6,
   );
   await page.keyboard.up("Space");
-  expect(bandsAfterSecondPress).toBe(2);
+  expect(bandsAfterSecondPress).toBe(3);
 
+  await page.clock.resume();
   // Blur clears held movement keys so the ship stops moving.
   await page.keyboard.down("ArrowLeft");
   await page.waitForTimeout(120);
@@ -254,7 +260,8 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await expect(waveNumber).toHaveText("2 / 30", { timeout: 6_000 });
     await expect(status).toHaveText("playing");
     await expect(overlay).toBeHidden();
-    await expect(waveBanner).toBeVisible();
+    await expect(waveBanner).toHaveCount(0);
+    await expect(waveNumber).toBeHidden();
 
     // Pause, return to title, and start a fresh Wave 1 run while holding a movement key.
     await page.keyboard.down("ArrowLeft");
@@ -278,10 +285,9 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     ).toBeLessThanOrEqual(6);
 
     // One fresh Space press after restart must emit exactly one projectile.
-    await page.keyboard.down("Space");
+    await page.keyboard.press("Space");
     await page.waitForTimeout(160);
     expect(await countCyanBandsAbove(page, settled!.minY - 6)).toBe(1);
-    await page.keyboard.up("Space");
   }
   expect(errors).toEqual([]);
 });

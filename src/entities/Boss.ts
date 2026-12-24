@@ -233,8 +233,8 @@ export class Boss {
       box: {
         x: boss.x,
         y: boss.y,
-        halfWidth: bossConfig.halfWidth,
-        halfHeight: bossConfig.halfHeight,
+        halfWidth: bossConfig.hitHalfWidth,
+        halfHeight: bossConfig.hitHalfHeight,
       },
     });
   }

@@ -53,6 +53,7 @@ export type Events = {
 
   // Input commands emitted by adapters.
   "input:move": { type: "input:move"; x: AxisInput; y: AxisInput };
+  "input:releaseFire": { type: "input:releaseFire" };
   "input:fire": { type: "input:fire" };
 
   // Campaign flow commands.

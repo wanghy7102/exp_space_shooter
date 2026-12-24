@@ -2,7 +2,7 @@
 
 ## Approved direction
 
-Dodge enemies and shoot incoming waves in a vertical arcade shooter. The ship can move up, down, left and right across the entire playfield. Each fire press produces one shot straight up regardless of ship movement. Holding fire never repeats the shot.
+Dodge enemies and shoot incoming waves in a vertical arcade shooter. The ship can move up, down, left and right across the entire playfield. Hold Space to fire straight up even while steering. Follow the [input rules](004-input-controls.md). Use full hulls for edge clamps and inset contact boxes for dodging.
 
 ## Approved first wave
 

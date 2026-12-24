@@ -56,6 +56,7 @@ export class GameRenderer {
 
   /** Subscribe to render snapshots and repaint atomically on `present`. */
   connect(loop: EventLoop<Events>, scene: Phaser.Scene): Unsubscribe {
+    const margins = document.getElementById("margin-stars");
     const effects = scene.add.graphics();
     const ships = new ShipSprites(scene);
     // Later enemy allocations stay beneath the combat indicators.
@@ -64,7 +65,12 @@ export class GameRenderer {
     return combineUnsubscribes([
       button ? this.motion.connect(button) : () => undefined,
       this.subscribe(loop),
-      loop.on("present", () => this.drawFrame(scene, effects, graphics, ships)),
+      loop.on("present", () => {
+        if (margins)
+          margins.style.transform =
+            "translateY(" + this.combatEffects.marginOffsetPx + "px)";
+        this.drawFrame(scene, effects, graphics, ships);
+      }),
       () => scene.cameras?.main?.setScroll(0, 0),
     ]);
   }

@@ -71,6 +71,7 @@ describe("Wave 1 enemy types and lifecycle", () => {
 
     // Player starts at x=240 while enemy is at x=80 -> straight-up shot misses.
     world.loop.emit({ type: "input:fire" });
+    world.loop.emit({ type: "input:releaseFire" });
     world.stepTicks(100);
     expect(killed).toHaveLength(0);
     expect(world.snapshot.projectiles).toHaveLength(0);

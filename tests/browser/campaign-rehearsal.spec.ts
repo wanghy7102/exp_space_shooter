@@ -43,6 +43,7 @@ async function playWaves(
     if (wave === 30) {
       await page.clock.runFor(12_000);
       await expect(page.getByTestId("run-status")).toHaveText("victory");
+      await expect(page.getByTestId("score")).toBeVisible();
       continue;
     }
     if (wave % 5 === 0) {
@@ -56,10 +57,13 @@ async function playWaves(
       continue;
     }
     await expect
-      .poll(async () => {
-        await page.clock.runFor(400);
-        return page.getByTestId("wave-number").textContent();
-      })
+      .poll(
+        async () => {
+          await page.clock.runFor(400);
+          return page.getByTestId("wave-number").textContent();
+        },
+        { intervals: [10] },
+      )
       .toBe(`${wave + 1} / 30`);
   }
 }

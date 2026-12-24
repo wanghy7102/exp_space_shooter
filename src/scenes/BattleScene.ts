@@ -91,7 +91,7 @@ function confirmNewCampaign(
   }
   if (confirmWaveReset) {
     return window.confirm(
-      "Restart at Wave 1? Your current run progress and score will be lost.",
+      "Restart the campaign? Your current run progress and score will be lost.",
     );
   }
   return true;

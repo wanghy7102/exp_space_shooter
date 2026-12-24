@@ -72,9 +72,7 @@ test("keeps the checkpoint when starting a new campaign is canceled", async ({
   await page.goto("./");
   const status = page.getByTestId("run-status");
   await expect(status).toHaveText("checkpoint-prompt");
-  await expect(
-    page.getByRole("button", { name: "Continue Wave 6" }),
-  ).toBeFocused();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "New Campaign" }),
