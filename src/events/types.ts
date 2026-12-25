@@ -202,6 +202,7 @@ export type Events = {
     box: ColliderBox;
     hp: number;
     isBoss?: boolean;
+    contactHarmless?: boolean;
   };
   "collider:pickup": {
     type: "collider:pickup";

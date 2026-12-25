@@ -18,7 +18,6 @@ import type {
   ProjectileSnapshot,
 } from "../events/types";
 import {
-  drawSideWarning,
   drawArmorPips,
   drawBossWarning,
   drawPickupShape,
@@ -51,7 +50,6 @@ export class GameRenderer {
   private player: PlayerSnapshot | undefined;
   private enemies: readonly EnemySnapshot[] = [];
   private sector = 1;
-  private incomingSide?: "left" | "right";
   private satellite: Events["render:satellite"]["satellite"];
   private boss: BossSnapshot | undefined;
   private pickups: readonly PickupSnapshot[] = [];
@@ -127,7 +125,6 @@ export class GameRenderer {
   private subscribeSnapshots(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("render:wave", ({ wave }) => {
-        this.incomingSide = wave.incomingSide;
         this.sector = wave.sector;
       }),
       loop.on("render:satellite", ({ satellite }) => {
@@ -228,7 +225,6 @@ export class GameRenderer {
       if (enemy.maxHp > 1) drawArmorPips(graphics, enemy);
     }
     drawSatellite(graphics, this.satellite);
-    drawSideWarning(graphics, this.incomingSide);
     for (const pickup of this.pickups) drawPickupShape(graphics, pickup);
     for (const shot of this.projectiles) drawProjectileShape(graphics, shot);
     this.combatEffects.drawImpacts(graphics, this.motion.reduced);

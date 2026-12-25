@@ -1,5 +1,6 @@
 import {
   formationConfig,
+  playerConfig,
   satelliteConfig,
   viewport,
   enemyConfig,
@@ -11,17 +12,25 @@ import {
   type BossWaveSpec,
   type WaveDefinition,
 } from "../config/campaign";
-import { getSectorTheme } from "../config/sectorThemes";
+import { clampSectorNumber, getSectorTheme } from "../config/sectorThemes";
 import {
   combineUnsubscribes,
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
 import type { Events } from "../events/types";
+import { flankProtectionEndPoint, isLowerFlank } from "../utils/flightPaths";
 
 export interface WaveDirectorOptions {
   readonly startWave?: number;
   readonly customWave?: WaveDefinition;
+}
+
+interface DeferredSpawn {
+  readonly entry: EnemySpawnSpec;
+  readyTick: number;
+  delayCount: number;
+  entryY: number;
 }
 
 /**
@@ -38,6 +47,9 @@ export class WaveDirector {
   private elapsedTicks = 0;
   private nextSpawnIndex = 0;
   private nextEnemyId = 1;
+  private playerX: number = playerConfig.startX;
+  private playerY: number = playerConfig.startY;
+  private readonly deferredSpawns: DeferredSpawn[] = [];
   private readonly activeEnemyIds = new Set<number>();
   private resolvedCount = 0;
   private waveCleared = false;
@@ -64,10 +76,14 @@ export class WaveDirector {
     this.loadWave(options?.startWave ?? 1);
   }
 
-  /** Subscribe to wave transitions, spawn, resolution, outcome, and render phases. */
+  /** Subscribe to wave transitions, player tracking, spawn, resolution, and render phases. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("wave:start", ({ waveNumber }) => this.loadWave(waveNumber)),
+      loop.on("player:position", ({ x, y }) => {
+        this.playerX = x;
+        this.playerY = y;
+      }),
       loop.on("spawn", () => this.spawnDue(loop)),
       loop.on("enemy:killed", ({ enemyId, isBoss }) => {
         if (!isBoss) this.markResolved(enemyId);
@@ -94,6 +110,7 @@ export class WaveDirector {
     this.bossDefeated = false;
     this.elapsedTicks = 0;
     this.nextSpawnIndex = 0;
+    this.deferredSpawns.length = 0;
     this.activeEnemyIds.clear();
     this.resolvedCount = 0;
     this.waveCleared = false;
@@ -118,38 +135,125 @@ export class WaveDirector {
   private spawnDue(loop: EventLoop<Events>): void {
     this.elapsedTicks += 1;
     this.warnOfDebris(loop);
+    this.enqueueDueEntries();
+    this.flushDeferredSpawns(loop);
+    this.spawnDueBoss(loop);
+  }
+
+  /** Move all schedule entries due on this tick into the capped/safety-checked queue. */
+  private enqueueDueEntries(): void {
     let entry = this.schedule[this.nextSpawnIndex];
     while (entry && entry.tick <= this.elapsedTicks) {
-      const enemyId = this.allocateEnemyId();
-      this.activeEnemyIds.add(enemyId);
       this.nextSpawnIndex += 1;
-      loop.emit({
-        type: "enemy:spawn",
-        enemyId,
-        kind: entry.kind,
-        path: entry.path,
-        x: entry.x,
-        y: enemyConfig.spawnY,
-        hp: entry.hp,
-        speedMultiplier: entry.speedMultiplier,
-        dropPickup: entry.dropPickup,
+      const entryY = isLowerFlank(entry.path)
+        ? formationConfig.lowerEntryY
+        : enemyConfig.spawnY;
+      this.deferredSpawns.push({
+        entry,
+        readyTick: entry.tick,
+        delayCount: 0,
+        entryY,
       });
       entry = this.schedule[this.nextSpawnIndex];
     }
+  }
 
-    if (
-      this.bossSpec &&
-      !this.bossSpawned &&
-      this.bossSpec.spawnTick <= this.elapsedTicks
-    ) {
-      this.bossSpawned = true;
-      loop.emit({
-        type: "boss:spawn",
-        bossId: this.allocateEnemyId(),
-        waveNumber: this.waveNumber,
-        spec: this.bossSpec,
-      });
+  /** Emit ready spawns while honoring the per-sector enemy cap and lower-flank safety. */
+  private flushDeferredSpawns(loop: EventLoop<Events>): void {
+    const cap = formationConfig.sectorEnemyCaps[clampSectorNumber(this.sector)];
+    let index = 0;
+    while (index < this.deferredSpawns.length) {
+      if (this.activeEnemyIds.size >= cap) break;
+      const item = this.deferredSpawns[index];
+      if (!item || item.readyTick > this.elapsedTicks) {
+        index += 1;
+        continue;
+      }
+      if (!this.approveFlankEntry(item)) {
+        index += 1;
+        continue;
+      }
+      this.deferredSpawns.splice(index, 1);
+      this.emitEnemySpawn(loop, item.entry, item.entryY);
     }
+  }
+
+  /** Delay lower-flank entries if their protected path would end directly on the player. */
+  private approveFlankEntry(item: DeferredSpawn): boolean {
+    const path = item.entry.path;
+    if (!isLowerFlank(path)) return true;
+    const speed = item.entry.speedMultiplier ?? 1;
+    const end = flankProtectionEndPoint(path, item.entryY, speed);
+    const clearance = Math.hypot(end.x - this.playerX, end.y - this.playerY);
+    if (clearance >= formationConfig.flankSafeClearancePx) return true;
+    if (item.delayCount >= formationConfig.maxFlankDelayTicks) {
+      // Pick whichever bottom-quarter altitude maximizes clearance so a camper cannot deadlock the wave.
+      const minEnd = flankProtectionEndPoint(
+        path,
+        formationConfig.lowerMinEntryY,
+        speed,
+      );
+      const maxEnd = flankProtectionEndPoint(
+        path,
+        formationConfig.lowerMaxEntryY,
+        speed,
+      );
+      const minClearance = Math.hypot(
+        minEnd.x - this.playerX,
+        minEnd.y - this.playerY,
+      );
+      const maxClearance = Math.hypot(
+        maxEnd.x - this.playerX,
+        maxEnd.y - this.playerY,
+      );
+      item.entryY =
+        minClearance >= maxClearance
+          ? formationConfig.lowerMinEntryY
+          : formationConfig.lowerMaxEntryY;
+      return true;
+    }
+    item.delayCount += formationConfig.flankDelayStepTicks;
+    item.readyTick = this.elapsedTicks + formationConfig.flankDelayStepTicks;
+    return false;
+  }
+
+  /** Register an enemy ID and emit its spawn event. */
+  private emitEnemySpawn(
+    loop: EventLoop<Events>,
+    entry: EnemySpawnSpec,
+    entryY: number,
+  ): void {
+    const enemyId = this.allocateEnemyId();
+    this.activeEnemyIds.add(enemyId);
+    loop.emit({
+      type: "enemy:spawn",
+      enemyId,
+      kind: entry.kind,
+      path: entry.path,
+      x: entry.x,
+      y: entryY,
+      hp: entry.hp,
+      speedMultiplier: entry.speedMultiplier,
+      dropPickup: entry.dropPickup,
+    });
+  }
+
+  /** Emit the wave boss once its scheduled spawn tick arrives. */
+  private spawnDueBoss(loop: EventLoop<Events>): void {
+    if (
+      !this.bossSpec ||
+      this.bossSpawned ||
+      this.bossSpec.spawnTick > this.elapsedTicks
+    ) {
+      return;
+    }
+    this.bossSpawned = true;
+    loop.emit({
+      type: "boss:spawn",
+      bossId: this.allocateEnemyId(),
+      waveNumber: this.waveNumber,
+      spec: this.bossSpec,
+    });
   }
 
   /** Allocate a monotonic ID shared across regular enemies and bosses. */
@@ -172,6 +276,7 @@ export class WaveDirector {
     this.bossDefeated = true;
     // Surviving escorts retreat without kill points or drops.
     this.activeEnemyIds.clear();
+    this.deferredSpawns.length = 0;
     this.nextSpawnIndex = this.schedule.length;
     this.resolvedCount = this.schedule.length + 1;
   }
@@ -180,6 +285,7 @@ export class WaveDirector {
   private checkWaveClear(loop: EventLoop<Events>): void {
     if (this.waveCleared) return;
     if (this.nextSpawnIndex < this.schedule.length) return;
+    if (this.deferredSpawns.length > 0) return;
     if (this.activeEnemyIds.size > 0) return;
     if (this.bossSpec && !this.bossDefeated) return;
     this.waveCleared = true;
@@ -188,14 +294,6 @@ export class WaveDirector {
       waveNumber: this.waveNumber,
       isBossWave: this.bossSpec !== null,
     });
-  }
-
-  /** Announce the next side arrival in simulation time, including the trailing ships. */
-  private incomingSide(): "left" | "right" | undefined {
-    const next = this.schedule[this.nextSpawnIndex];
-    if (!next || next.tick - this.elapsedTicks > formationConfig.warningTicks)
-      return;
-    if (next.path === "left" || next.path === "right") return next.path;
   }
 
   /** Publish current wave progress metadata for HUD rendering. */
@@ -207,7 +305,6 @@ export class WaveDirector {
         waveNumber: this.waveNumber,
         sector: this.sector,
         totalWaves: campaignConfig.totalWaves,
-        incomingSide: this.incomingSide(),
         isBossWave: this.bossSpec !== null,
         totalEnemies,
         remainingEnemies: Math.max(0, totalEnemies - this.resolvedCount),

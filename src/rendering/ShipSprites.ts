@@ -8,6 +8,8 @@ import type {
   PlayerSnapshot,
 } from "../events/types";
 
+const protectedEnemyAlpha = 0.65;
+
 const bossTextures = [
   "boss-1",
   "boss-2",
@@ -171,6 +173,7 @@ export class ShipSprites {
         .setTexture(texture)
         .setDisplaySize(enemyConfig.width, enemyConfig.height)
         .setPosition(enemy.x, enemy.y)
+        .setAlpha(enemy.protected ? protectedEnemyAlpha : 1)
         .setVisible(true);
     }
     for (let index = enemies.length; index < this.enemies.length; index++) {

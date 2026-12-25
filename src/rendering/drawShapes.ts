@@ -1,10 +1,5 @@
 import type Phaser from "phaser";
-import {
-  viewport,
-  formationConfig,
-  enemyConfig,
-  projectileConfig,
-} from "../config";
+import { enemyConfig, projectileConfig } from "../config";
 import { bossConfig, pickupConfig } from "../config/campaign";
 import type {
   BossSnapshot,
@@ -263,22 +258,5 @@ function drawSpecial(
     graphics.fillStyle(0xffeeff, 1);
     graphics.fillEllipse(shot.x, shot.y, shot.halfWidth * 1.7, 4);
     return;
-  }
-}
-
-/** Point inward from the threatened edge without relying on flashes or motion. */
-export function drawSideWarning(
-  g: Phaser.GameObjects.Graphics,
-  side: "left" | "right" | undefined,
-): void {
-  if (!side) return;
-  const sign = side === "left" ? 1 : -1;
-  const edge = side === "left" ? 0 : viewport.width;
-  const y = formationConfig.entryHeight;
-  g.lineStyle(3, 0xffbb36, 1);
-  for (const distance of [6, 15]) {
-    const x = edge + distance * sign;
-    g.lineBetween(x, y - 8, x + 6 * sign, y);
-    g.lineBetween(x, y + 8, x + 6 * sign, y);
   }
 }

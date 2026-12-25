@@ -43,6 +43,7 @@ export interface EnemySnapshot {
   readonly y: number;
   readonly hp: number;
   readonly maxHp: number;
+  readonly protected?: boolean;
 }
 
 export interface BossSnapshot {
@@ -90,7 +91,6 @@ export interface SatelliteSnapshot {
 }
 
 export interface WaveSnapshot {
-  readonly incomingSide?: "left" | "right";
   readonly waveNumber: number;
   readonly sector: number;
   readonly totalWaves: number;

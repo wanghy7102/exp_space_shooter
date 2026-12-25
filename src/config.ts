@@ -7,10 +7,31 @@ export const simulationConfig = {
   maxCatchUpMs: 100,
 } as const;
 
+const playerWidth = 56;
+const playerHeight = 56;
+const playerHalfWidth = playerWidth / 2;
+const playerHalfHeight = playerHeight / 2;
+const playerHitHalfWidth = Math.round(playerHalfWidth * 0.625);
+const playerHitHalfHeight = Math.round(playerHalfHeight * 0.625);
+const enemyWidth = 56;
+const enemyHeight = 48;
+const enemyHalfWidth = enemyWidth / 2;
+const enemyHalfHeight = enemyHeight / 2;
+const enemyHitHalfWidth = Math.round(enemyHalfWidth * 0.8);
+const enemyHitHalfHeight = Math.round(enemyHalfHeight * 0.8);
+
 export const formationConfig = {
   entryHeight: 58,
-  warningTicks: 36,
+  lowerEntryY: Math.round(viewport.height * 0.8),
+  lowerMinEntryY: Math.round(viewport.height * 0.76),
+  lowerMaxEntryY: Math.round(viewport.height * 0.91),
   laneSpacing: 90,
+  flankProtectionTicks: 45,
+  // Ensure at least one full player ship width stays clear around the protected endpoint.
+  flankSafeClearancePx: playerWidth + enemyHitHalfWidth + playerHitHalfWidth,
+  flankDelayStepTicks: 15,
+  maxFlankDelayTicks: 90,
+  sectorEnemyCaps: { 1: 8, 2: 10, 3: 14, 4: 14, 5: 20, 6: 20 } as const,
 } as const;
 
 export const satelliteConfig = {
@@ -24,11 +45,6 @@ export const satelliteConfig = {
   damage: 3,
 } as const;
 
-const playerWidth = 56;
-const playerHeight = 56;
-const playerHalfWidth = playerWidth / 2;
-const playerHalfHeight = playerHeight / 2;
-
 /**
  * Provisional M1 player tuning (all rates are per 60 Hz simulation tick).
  * Hit on tick T sets invulnerabilityTicks to 90; tick T+89 is the last
@@ -37,8 +53,8 @@ const playerHalfHeight = playerHeight / 2;
 export const playerConfig = {
   width: playerWidth,
   // Inset the contact box to ignore sparse wing tips and engine glow.
-  hitHalfWidth: Math.round(playerHalfWidth * 0.625),
-  hitHalfHeight: Math.round(playerHalfHeight * 0.625),
+  hitHalfWidth: playerHitHalfWidth,
+  hitHalfHeight: playerHitHalfHeight,
   height: playerHeight,
   halfWidth: playerHalfWidth,
   halfHeight: playerHalfHeight,
@@ -77,17 +93,12 @@ export const projectileConfig = {
   },
 } as const;
 
-const enemyWidth = 56;
-const enemyHeight = 48;
-const enemyHalfWidth = enemyWidth / 2;
-const enemyHalfHeight = enemyHeight / 2;
-
 /** Provisional M1 enemy movement and firing tuning (rates per 60 Hz tick). */
 export const enemyConfig = {
   width: enemyWidth,
   // Inset the contact box to ignore sparse wing tips and engine glow.
-  hitHalfWidth: Math.round(enemyHalfWidth * 0.8),
-  hitHalfHeight: Math.round(enemyHalfHeight * 0.8),
+  hitHalfWidth: enemyHitHalfWidth,
+  hitHalfHeight: enemyHitHalfHeight,
   height: enemyHeight,
   halfWidth: enemyHalfWidth,
   halfHeight: enemyHalfHeight,
@@ -110,7 +121,14 @@ export type PickupKind =
   "shield" | "overcharge" | "weapon" | "missile" | "blast";
 
 export type FlightPath =
-  "row" | "wing" | "left" | "right" | "escort" | "gunner";
+  | "row"
+  | "wing"
+  | "left"
+  | "right"
+  | "lower-left"
+  | "lower-right"
+  | "escort"
+  | "gunner";
 export interface EnemySpawnSpec {
   readonly path?: FlightPath;
   readonly tick: number;

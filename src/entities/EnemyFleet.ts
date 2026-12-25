@@ -1,5 +1,11 @@
-import { advanceFormation, sideEntry } from "../utils/flightPaths";
 import {
+  advanceFormation,
+  isFullyVisibleInViewport,
+  isLowerFlank,
+  sideEntry,
+} from "../utils/flightPaths";
+import {
+  formationConfig,
   viewport,
   type FlightPath,
   enemyConfig,
@@ -31,7 +37,16 @@ interface EnemyRecord {
   x: number;
   y: number;
   ageTicks: number;
+  visibleTicks: number;
   fireCooldownTicks: number;
+}
+
+/** Return true while a lower-flank enemy is still inside its 45-tick protected window. */
+function isFlankProtected(enemy: EnemyRecord): boolean {
+  return (
+    isLowerFlank(enemy.path) &&
+    enemy.visibleTicks <= formationConfig.flankProtectionTicks
+  );
 }
 
 /** Clamp a numeric value into the closed interval `[min, max]`. */
@@ -106,6 +121,7 @@ export class EnemyFleet {
       dropPickup: event.dropPickup,
       ...sideEntry(event),
       ageTicks: 0,
+      visibleTicks: 0,
       fireCooldownTicks: Math.max(
         15,
         Math.round(enemyConfig.shooterFirstFireDelayTicks / speedMultiplier),
@@ -117,6 +133,12 @@ export class EnemyFleet {
   private stepAll(loop: EventLoop<Events>): void {
     for (const enemy of Array.from(this.enemies.values())) {
       this.advanceEnemy(enemy);
+      if (
+        isLowerFlank(enemy.path) &&
+        isFullyVisibleInViewport(enemy.x, enemy.y)
+      ) {
+        enemy.visibleTicks += 1;
+      }
       if (
         enemy.y > enemyConfig.escapeY ||
         enemy.x < -enemyConfig.halfWidth ||
@@ -130,7 +152,7 @@ export class EnemyFleet {
         });
         continue;
       }
-      if (enemy.kind === "shooter") {
+      if (enemy.kind === "shooter" && !isFlankProtected(enemy)) {
         this.updateShooterWeapon(loop, enemy);
       }
     }
@@ -205,6 +227,7 @@ export class EnemyFleet {
         type: "collider:enemy",
         enemyId: enemy.id,
         hp: enemy.hp,
+        contactHarmless: isFlankProtected(enemy),
         box: {
           x: enemy.x,
           y: enemy.y,
@@ -248,6 +271,7 @@ export class EnemyFleet {
         y: enemy.y,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
+        ...(isFlankProtected(enemy) ? { protected: true } : {}),
       });
     }
     return snapshots;
