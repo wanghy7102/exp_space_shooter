@@ -1,11 +1,9 @@
 import type { EnemyKind, PickupKind, FlightPath } from "../config";
-import type { BossWaveSpec, UpgradeId } from "../config/campaign";
+import type { BossWaveSpec } from "../config/campaign";
 import type { HazardKind } from "../config/hazards";
 import type {
   AxisInput,
   BossSnapshot,
-  CheckpointRecord,
-  CheckpointSnapshot,
   ColliderBox,
   EnemySnapshot,
   PickupSnapshot,
@@ -21,12 +19,10 @@ import type {
   WaveSnapshot,
 } from "./snapshots";
 
-export type { EnemyKind, HazardKind, PickupKind, UpgradeId };
+export type { EnemyKind, HazardKind, PickupKind };
 export type {
   AxisInput,
   BossSnapshot,
-  CheckpointRecord,
-  CheckpointSnapshot,
   ColliderBox,
   EnemySnapshot,
   PickupSnapshot,
@@ -41,6 +37,7 @@ export type {
   WaveBonusBreakdown,
   WaveSnapshot,
 } from "./snapshots";
+
 export type Events = {
   // Ordered simulation and frame phases.
   "render:launch": { type: "render:launch"; progress: number };
@@ -63,7 +60,7 @@ export type Events = {
   "wave:start": { type: "wave:start"; waveNumber: number; seamless?: boolean };
   "boss:aftermath": {
     type: "boss:aftermath";
-    stage: "destroying" | "choosing";
+    stage: "destroying";
   };
 
   // Simulation facts and synchronous reactions.
@@ -77,6 +74,11 @@ export type Events = {
     type: "player:damaged";
     livesRemaining: number;
     invulnerabilityTicks: number;
+  };
+  "player:livesChanged": {
+    type: "player:livesChanged";
+    lives: number;
+    awarded?: boolean;
   };
   "satellite:incoming": {
     type: "satellite:incoming";
@@ -159,6 +161,10 @@ export type Events = {
     x: number;
     y: number;
   };
+  "boss:lifeAwarded": {
+    type: "boss:lifeAwarded";
+    waveNumber: number;
+  };
   "pickup:spawn": {
     type: "pickup:spawn";
     kind: PickupKind;
@@ -179,15 +185,7 @@ export type Events = {
   "pickup:expired": { type: "pickup:expired"; kind: PickupKind };
   "loadout:changed": {
     type: "loadout:changed";
-    upgrades: readonly UpgradeId[];
     weaponLevel: number;
-  };
-  "upgrade:granted": {
-    weaponLevel: number;
-    type: "upgrade:granted";
-    waveNumber: number;
-    upgradeId: UpgradeId;
-    upgrades: readonly UpgradeId[];
   };
   "projectile:spawn": {
     type: "projectile:spawn";
@@ -259,17 +257,14 @@ export type Events = {
     type: "score:bonusesSettled";
     breakdown: WaveBonusBreakdown;
   };
-  "checkpoint:save": {
-    type: "checkpoint:save";
-    checkpoint: CheckpointRecord;
+  "highScore:save": {
+    type: "highScore:save";
+    highScore: number;
   };
-  "checkpoint:saved": {
-    type: "checkpoint:saved";
-    checkpoint: CheckpointRecord;
-  };
-  "checkpoint:error": {
-    type: "checkpoint:error";
-    message: string;
+  "highScore:updated": {
+    type: "highScore:updated";
+    highScore: number;
+    isNewRecord: boolean;
   };
   "run:pause": { type: "run:pause" };
   "run:togglePause": { type: "run:togglePause" };
@@ -293,9 +288,10 @@ export type Events = {
   };
   "render:wave": { type: "render:wave"; wave: WaveSnapshot };
   "render:score": { type: "render:score"; score: ScoreSnapshot };
-  "render:checkpoint": {
-    type: "render:checkpoint";
-    checkpoint: CheckpointSnapshot;
+  "render:highScore": {
+    type: "render:highScore";
+    highScore: number;
+    isNewRecord: boolean;
   };
   "render:run": { type: "render:run"; status: RunStatus };
 };

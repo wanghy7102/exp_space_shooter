@@ -1,9 +1,7 @@
-import { rewardModules, computePlayerStats } from "../../src/config/campaign";
-import { isValidCheckpoint } from "../../src/game/CheckpointSystem";
 import { expect, it } from "vitest";
-import { createTestWorld } from "../helpers/world";
+import { createTestWorld, finishBossAftermath } from "../helpers/world";
 
-it("keeps the checkpoint unchanged until the pilot collects one reward", () => {
+it("freezes combo during boss destruction and awards one extra life automatically", () => {
   const w = createTestWorld({
     startWave: 5,
     storage: { getItem: () => null, setItem: () => {} },
@@ -21,26 +19,24 @@ it("keeps the checkpoint unchanged until the pilot collects one reward", () => {
   expect(w.snapshot.status).toBe("destroying");
   expect(w.snapshot.projectiles).toEqual([]);
   expect(w.snapshot.enemies).toEqual([]);
-  expect(w.snapshot.checkpoint?.record).toBeNull();
+  expect(w.snapshot.player?.lives).toBe(3);
   const combo = w.snapshot.score?.comboTimerTicks;
   expect(combo).toBeGreaterThan(0);
+
   w.loop.emit({ type: "run:togglePause" });
   w.stepTicks(150);
   expect(w.snapshot.status).toBe("paused");
   w.loop.emit({ type: "run:togglePause" });
+
   w.stepTicks(119);
   expect(w.snapshot.status).toBe("destroying");
+  expect(w.snapshot.player?.lives).toBe(3);
+
   w.stepTicks(1);
-  expect(w.snapshot.status).toBe("choosing");
-  w.loop.emit({ type: "input:fire" });
-  w.stepTicks(100);
-  expect(w.snapshot.score?.comboTimerTicks).toBe(combo);
-  expect(w.snapshot.projectiles).toEqual([]);
-  expect(w.snapshot.checkpoint?.record).toBeNull();
-  w.loop.emit({ type: "input:move", x: 0, y: -1 });
-  w.stepTicks(50);
-  expect(w.snapshot.checkpoint?.record?.upgrades).toEqual(["aegis-capacitor"]);
+  expect(w.snapshot.player?.lives).toBe(4);
   expect(w.snapshot.wave?.waveNumber).toBe(6);
+  expect(w.snapshot.status).toBe("playing");
+  expect(w.snapshot.score?.comboTimerTicks).toBe(combo);
 });
 
 it.each([5, 10, 15, 20, 25, 30])(
@@ -92,49 +88,24 @@ it.each([5, 10, 15, 20, 25, 30])(
       startWave,
       initialLives: 99,
       initialWeaponLevel: 4,
-      initialUpgrades: ["plasma-core-1", "plasma-core-2", "plasma-core-3"],
     });
-    // Keep the stationary test pilot armed so sustained plasma fire tests all 3 boss stages.
     w.loop.on("player:damaged", () => {
-      w.loop.emit({
-        type: "loadout:changed",
-        weaponLevel: 4,
-        upgrades: ["plasma-core-1", "plasma-core-2", "plasma-core-3"],
-      });
+      w.loop.emit({ type: "loadout:changed", weaponLevel: 4 });
     });
     const warnings = new Set<number>();
     w.loop.emit({ type: "input:fire" });
-    for (let tick = 0; tick < 8000 && w.snapshot.status === "playing"; tick++) {
+    for (
+      let tick = 0;
+      tick < 16000 && w.snapshot.status === "playing";
+      tick++
+    ) {
       w.stepTicks(1);
       const boss = w.snapshot.boss;
       if (boss?.telegraphing && boss.shielded) warnings.add(boss.stage);
     }
     expect([...warnings]).toEqual([1, 2, 3]);
     expect(w.snapshot.status).toBe("destroying");
+    finishBossAftermath(w);
+    expect(w.snapshot.player?.lives).toBeGreaterThanOrEqual(2);
   },
 );
-
-it("stacks five tiers per path and accepts those tiers in v1 data", () => {
-  for (const choice of rewardModules) {
-    const stats = computePlayerStats(choice.tiers, false);
-    const base = computePlayerStats([], false);
-    const save = {
-      version: 1,
-      completedBossWave: 25,
-      nextWave: 26,
-      upgrades: choice.tiers,
-      campaignCompleted: false,
-    };
-    expect(isValidCheckpoint(save)).toBe(true);
-    if (choice.label === "DAMAGE")
-      expect(stats.shotDamage).toBe(base.shotDamage + 5);
-    if (choice.label === "SHIELD")
-      expect(stats.invulnerabilityDurationTicks).toBe(
-        base.invulnerabilityDurationTicks + 150,
-      );
-    if (choice.label === "SPEED")
-      expect(stats.moveSpeedPxPerTick).toBeCloseTo(
-        base.moveSpeedPxPerTick * 1.75,
-      );
-  }
-});

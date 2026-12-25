@@ -50,11 +50,11 @@ test("loads Sectors 2–6 cleanly with distinct backdrops and accelerates music 
   expect(errors).toEqual([]);
 });
 
-test("switches backdrop from Sector 2 to Sector 3 on reward collection", async ({
+test("switches backdrop from Sector 2 to Sector 3 automatically after boss defeat", async ({
   page,
 }) => {
   await page.clock.install();
-  await page.goto("./?wave=10&autostart=1&weaponLevel=4&upgrades=1");
+  await page.goto("./?wave=10&autostart=1&weaponLevel=4");
   await installPlayerShotMultiplier(page, 24);
   await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
   const initialBg = await page.evaluate(
@@ -77,11 +77,8 @@ test("switches backdrop from Sector 2 to Sector 3 on reward collection", async (
     .toBe("destroying");
   await page.keyboard.up("Space");
   await page.clock.runFor(2500);
-  await expect(page.getByTestId("run-status")).toHaveText("choosing");
-  await page.keyboard.down("ArrowUp");
-  await page.clock.runFor(950);
-  await page.keyboard.up("ArrowUp");
   await expect(page.getByTestId("wave-number")).toHaveText("11 / 30");
+  await expect(page.getByTestId("lives")).toHaveText("4");
   const nextBg = await page.evaluate(() => document.body.style.backgroundImage);
   expect(nextBg).toContain("sector-3");
 });

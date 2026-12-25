@@ -18,21 +18,30 @@
       <header class="hud" aria-label="Game status">
         <div class="hud-row">
           <span>SCORE <strong data-testid="score">0</strong></span>
-          <span>LIVES <strong data-testid="lives">3</strong></span>
+          <span class="lives-slot" data-testid="lives-slot">
+            <span class="life-award" data-testid="life-award" hidden>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 2l4 9 6 4-6 1-2 6-2-6-6-1 6-4z"
+                  fill="currentColor"
+                />
+              </svg>
+              +1
+            </span>
+            LIVES <strong data-testid="lives">3</strong>
+          </span>
         </div>
         <div hidden>
           <span data-testid="wave-number"></span>
           <span data-testid="run-status"></span
           ><span data-testid="enemies-remaining"></span
           ><span data-testid="shield-status"></span>
-          <span data-testid="upgrades-count"></span>
         </div>
-        <p
-          class="storage-notice"
-          data-testid="storage-notice"
-          role="status"
-          hidden
-        ></p>
         <div class="boss-hud" data-testid="boss-hud" hidden>
           <div class="boss-header">
             <span data-testid="boss-name">Boss</span>
@@ -53,23 +62,23 @@
         aria-live="polite"
         hidden
       >
-        <h2 data-testid="run-outcome" id="overlay-heading">Sector Clear</h2>
+        <h2 data-testid="run-outcome" id="overlay-heading">Space Shooter</h2>
         <p data-testid="run-detail"></p>
-        <p class="upgrade-earned" data-testid="upgrade-earned" hidden></p>
-        <p class="bonus-breakdown" data-testid="bonus-breakdown" hidden></p>
-        <div class="overlay-actions">
+        <p class="final-score" data-testid="final-score" hidden></p>
+        <p class="high-score" data-testid="high-score" hidden></p>
+        <p class="restart-prompt" data-testid="restart-prompt" hidden>
+          Press Enter to restart
+        </p>
+        <div class="overlay-actions" data-testid="overlay-actions">
           <button type="button" data-testid="resume-button" hidden>
             Resume
           </button>
           <button type="button" data-testid="title-button" hidden>
             Return to Title
           </button>
-          <button type="button" data-testid="continue-button" hidden>
-            Continue
-          </button>
-          <button type="button" data-testid="retry-button">Retry</button>
+          <button type="button" data-testid="retry-button">New Campaign</button>
         </div>
-        <p class="controls">
+        <p class="controls" data-testid="overlay-controls">
           <span>WASD / Arrows · Move</span>
           <span>Hold Space · Fire</span>
           <span>Esc · Pause / Resume</span>

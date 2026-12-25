@@ -10,15 +10,10 @@ import {
   type Unsubscribe,
 } from "../events/EventLoop";
 import type { EnemySpawnSpec } from "../config";
-import type {
-  CheckpointRecord,
-  Events,
-  RunStatus,
-  UpgradeId,
-} from "../events/types";
+import type { Events, RunStatus } from "../events/types";
 import type { WaveDefinition } from "../config/campaign";
-import { CheckpointSystem } from "./CheckpointSystem";
 import { CollisionResolver } from "./CollisionResolver";
+import { HighScoreSystem } from "./HighScoreSystem";
 import { RunState } from "./RunState";
 import { ScoringSystem } from "./ScoringSystem";
 import { scheduleTicks } from "./TickScheduler";
@@ -30,10 +25,8 @@ export interface DomainWorldOptions {
   readonly initialStatus: RunStatus;
   readonly initialLives: number;
   readonly initialScore: number;
-  readonly initialUpgrades: readonly UpgradeId[];
+  readonly initialHighScore?: number;
   readonly initialWeaponLevel?: number;
-  readonly initialCheckpoint: CheckpointRecord | null;
-  readonly initialStorageError: string | null;
   readonly launch?: boolean;
   readonly schedule?: readonly EnemySpawnSpec[];
   readonly customWave?: WaveDefinition;
@@ -48,7 +41,6 @@ function connectEntities(
   return [
     new Player({
       initialLives: options.initialLives,
-      initialUpgrades: options.initialUpgrades,
       initialWeaponLevel: options.initialWeaponLevel,
     }).connect(loop),
     new EnemyFleet().connect(loop),
@@ -85,13 +77,10 @@ export function connectDomainWorld(
       initialScore: options.initialScore,
       initialLives: options.initialLives,
     }).connect(loop),
-    new UpgradeSystem(
-      options.initialUpgrades,
-      options.initialWeaponLevel,
-    ).connect(loop),
-    new CheckpointSystem(
-      options.initialCheckpoint,
-      options.initialStorageError,
+    new UpgradeSystem(options.initialWeaponLevel).connect(loop),
+    new HighScoreSystem(
+      options.initialHighScore ?? 0,
+      options.initialScore,
     ).connect(loop),
     ...(options.storageConnector ? [options.storageConnector(loop)] : []),
     new CollisionResolver().connect(loop),

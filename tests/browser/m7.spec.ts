@@ -4,27 +4,12 @@ import type { Events } from "../../src/events/types";
 
 test.use({ baseURL: "http://127.0.0.1:4174" });
 
-test("continues with plasma, collects a weapon and both specials, then loses weapons on damage", async ({
+test("collects weapon and both specials, then loses weapons on damage", async ({
   page,
 }) => {
   await page.clock.install();
-  await page.goto("./");
-  await page.evaluate(() =>
-    localStorage.setItem(
-      "space-shooter:checkpoint:v1",
-      JSON.stringify({
-        version: 1,
-        completedBossWave: 10,
-        nextWave: 11,
-        upgrades: ["plasma-core-1", "thruster-boost-1"],
-        campaignCompleted: false,
-        weaponLevel: 3,
-      }),
-    ),
-  );
-  await page.reload();
-  await expect(page.getByTestId("continue-button")).toBeFocused();
-  // Attach only in the fixture page. The pickups fall and collide through the live simulation.
+  await page.goto("./?wave=11&weaponLevel=3&autostart=1");
+  await expect(page.getByTestId("run-status")).toHaveText("playing");
   await page.evaluate(async () => {
     const moduleUrl = "/src/events/EventLoop.ts";
     const { EventLoop } = (await import(moduleUrl)) as {
@@ -54,10 +39,6 @@ test("continues with plasma, collects a weapon and both specials, then loses wea
       }
     };
   });
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("run-status")).toHaveText("playing");
-  await expect(page.getByTestId("score")).toHaveText("0");
-  await expect(page.getByTestId("lives")).toHaveText("3");
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 300)),
   );
@@ -65,7 +46,6 @@ test("continues with plasma, collects a weapon and both specials, then loses wea
     await page.keyboard.press("Space");
     await page.clock.runFor(135);
   };
-  // Count colored projectile columns in a horizontal strip above the fighter.
   const colors = () =>
     page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
       const ctx = canvas.getContext("2d");
@@ -104,7 +84,7 @@ test("continues with plasma, collects a weapon and both specials, then loses wea
   await page.evaluate(() => {
     document.documentElement.dataset.command = "drops";
   });
-  await page.clock.runFor(230);
+  await page.clock.runFor(450);
   await fire();
   expect(await colors()).toMatchObject({ plasma: 5, missiles: 2, blast: 1 });
   await page.evaluate(() => {
@@ -112,7 +92,6 @@ test("continues with plasma, collects a weapon and both specials, then loses wea
   });
   await page.clock.runFor(450);
   await expect(page.getByTestId("lives")).toHaveText("2");
-  await expect(page.getByTestId("upgrades-count")).toHaveText("1");
   await fire();
   expect(await colors()).toEqual({
     plasma: 0,

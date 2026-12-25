@@ -53,7 +53,8 @@ function computeAxes(heldCodes: ReadonlySet<string>): {
 interface KeyboardState {
   readonly heldCodes: Set<string>;
   fireHeld: boolean;
-  runEnded: boolean;
+  enterHeld: boolean;
+  outcomeActive: boolean;
   paused: boolean;
   lastX: AxisInput;
   lastY: AxisInput;
@@ -75,17 +76,6 @@ function isButtonTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Route retry keys (`R` and non-button `Enter`) once a run or wave has ended. */
-function handleEndedKeyDown(event: KeyboardEvent, onRetry: () => void): void {
-  if (event.code === "KeyR") {
-    onRetry();
-    return;
-  }
-  if (event.code === "Enter" && !isButtonTarget(event.target)) {
-    onRetry();
-  }
-}
-
 /** Emit a movement command only when the combined directional axis changes. */
 function syncAxes(loop: EventLoop<Events>, state: KeyboardState): void {
   const next = computeAxes(state.heldCodes);
@@ -104,23 +94,51 @@ function suppressRepeatedKey(event: KeyboardEvent): boolean {
   return true;
 }
 
-/** Handle a non-repeating keydown during active play or end-of-wave/run state. */
+/** Handle a fresh Enter press on Game Over / Victory and ignore all other input. */
+function handleOutcomeKey(
+  event: KeyboardEvent,
+  state: KeyboardState,
+  isEnter: boolean,
+  wasEnterHeld: boolean,
+  onRestart: () => void,
+): void {
+  if (isEnter && !wasEnterHeld) {
+    event.preventDefault();
+    state.outcomeActive = false;
+    onRestart();
+  }
+}
+
+/** Handle a non-repeating keydown during active play or on the result screen. */
 function processKeyDown(
   event: KeyboardEvent,
   loop: EventLoop<Events>,
   state: KeyboardState,
-  onRetry: () => void,
+  onRestart: () => void,
 ): void {
+  const isEnter = event.code === "Enter";
   if (suppressRepeatedKey(event)) return;
+  const wasEnterHeld = state.enterHeld;
+  if (isEnter) state.enterHeld = true;
   if (state.paused) return;
+
+  if (state.outcomeActive) {
+    handleOutcomeKey(event, state, isEnter, wasEnterHeld, onRestart);
+    return;
+  }
+  handleActiveKey(event, loop, state);
+}
+
+/** Route Space and movement keys while active play is running. */
+function handleActiveKey(
+  event: KeyboardEvent,
+  loop: EventLoop<Events>,
+  state: KeyboardState,
+): void {
   // Space activates focused controls, including the in-game audio toggle.
   if (event.code === "Space" && isButtonTarget(event.target)) return;
   if (preventedCodes.has(event.code)) event.preventDefault();
 
-  if (state.runEnded) {
-    handleEndedKeyDown(event, onRetry);
-    return;
-  }
   if (event.code === "Space") {
     if (!state.fireHeld) {
       state.fireHeld = true;
@@ -139,7 +157,7 @@ function attachWindowListeners(
   target: Window,
   loop: EventLoop<Events>,
   state: KeyboardState,
-  onRetry: () => void,
+  onRestart: () => void,
 ): Unsubscribe {
   const releaseFire = () => {
     if (!state.fireHeld) return;
@@ -151,28 +169,29 @@ function attachWindowListeners(
     releaseFire();
     syncAxes(loop, state);
   };
-  const onKeyDown = (event: KeyboardEvent): void =>
-    processKeyDown(event, loop, state, onRetry);
-  const onKeyUp = (event: KeyboardEvent): void => {
-    if (event.code === "Space") {
-      releaseFire();
-    } else if (state.heldCodes.delete(event.code)) {
-      syncAxes(loop, state);
-    }
+  const onBlur = (): void => {
+    state.enterHeld = false;
+    clearHeldInputs();
   };
-
+  const onKeyDown = (event: KeyboardEvent): void =>
+    processKeyDown(event, loop, state, onRestart);
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (event.code === "Enter") state.enterHeld = false;
+    else if (event.code === "Space") releaseFire();
+    else if (state.heldCodes.delete(event.code)) syncAxes(loop, state);
+  };
   target.addEventListener("keydown", onKeyDown);
   target.addEventListener("keyup", onKeyUp);
-  target.addEventListener("blur", clearHeldInputs);
+  target.addEventListener("blur", onBlur);
   return combineUnsubscribes([
     bindInputState(loop, state, clearHeldInputs),
     () => target.removeEventListener("keydown", onKeyDown),
     () => target.removeEventListener("keyup", onKeyUp),
-    () => target.removeEventListener("blur", clearHeldInputs),
+    () => target.removeEventListener("blur", onBlur),
   ]);
 }
 
-/** Reset stale commands on pause and wave transitions. */
+/** Reset stale commands on pause, aftermath, end screens, and non-seamless starts. */
 function bindInputState(
   loop: EventLoop<Events>,
   state: KeyboardState,
@@ -184,13 +203,21 @@ function bindInputState(
       clearHeldInputs();
     }),
     loop.on("run:ended", () => {
-      state.runEnded = true;
+      // Preserve enterHeld so an Enter key held across the transition cannot auto-restart.
+      state.outcomeActive = true;
       clearHeldInputs();
     }),
-    loop.on("boss:aftermath", clearHeldInputs),
+    loop.on("boss:aftermath", () => {
+      state.heldCodes.clear();
+      if (state.fireHeld) {
+        state.fireHeld = false;
+        loop.emit({ type: "input:releaseFire" });
+      }
+      syncAxes(loop, state);
+    }),
     loop.on("wave:start", ({ seamless }) => {
       if (seamless) return;
-      state.runEnded = false;
+      state.outcomeActive = false;
       clearHeldInputs();
     }),
   ]);
@@ -198,24 +225,26 @@ function bindInputState(
 
 /**
  * Translate keyboard input into `input:move` and non-repeating `input:fire`
- * events, clear held keys on focus loss or wave/run transitions, and route retry keys.
+ * events, clear held keys on focus loss or transitions, and require a fresh
+ * Enter keydown to restart from Game Over or Victory.
  */
 export class KeyboardAdapter {
   /** Attach window keyboard and blur listeners and return a full cleanup handle. */
   connect(
     loop: EventLoop<Events>,
-    onRetry: () => void,
+    onRestart: () => void,
     target: Window = window,
     initiallyEnded = false,
   ): Unsubscribe {
     const state: KeyboardState = {
       heldCodes: new Set<string>(),
       fireHeld: false,
-      runEnded: initiallyEnded,
+      enterHeld: false,
+      outcomeActive: initiallyEnded,
       paused: false,
       lastX: 0,
       lastY: 0,
     };
-    return attachWindowListeners(target, loop, state, onRetry);
+    return attachWindowListeners(target, loop, state, onRestart);
   }
 }

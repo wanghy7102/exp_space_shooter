@@ -1,6 +1,5 @@
 import type Phaser from "phaser";
 import { playerConfig, viewport } from "../config";
-import { computePlayerStats } from "../config/campaign";
 import type { BossSnapshot, PlayerSnapshot } from "../events/types";
 
 // Palette carefully avoids player hull cyan (0x72ebd9 ±20) so M1 canvas scanners stay clean.
@@ -127,34 +126,33 @@ export class CombatEffects {
     }
   }
 
-  /** Draw the player's animated thruster plume (boosted after Thruster Boost). */
+  /** Draw the player's animated thruster plume. */
   drawThrusterPlume(
     graphics: Phaser.GameObjects.Graphics,
-    player: PlayerSnapshot,
+    _player: PlayerSnapshot,
     reducedMotion: boolean,
   ): void {
-    const boosted = computePlayerStats(player.upgrades, false).hasThrusterBoost;
-    const baseLen = boosted ? 18 : 12;
+    const baseLen = 12;
     const flicker = reducedMotion ? 0 : (this.plumeTick % 4) * 2.2;
     const len = baseLen + flicker;
-    const halfW = boosted ? 5 : 4;
-    const topY = player.y + playerConfig.halfHeight - 1;
-    graphics.fillStyle(thrusterOuterColor, boosted ? 0.88 : 0.72);
+    const halfW = 4;
+    const topY = _player.y + playerConfig.halfHeight - 1;
+    graphics.fillStyle(thrusterOuterColor, 0.72);
     graphics.fillTriangle(
-      player.x - halfW,
+      _player.x - halfW,
       topY,
-      player.x + halfW,
+      _player.x + halfW,
       topY,
-      player.x,
+      _player.x,
       topY + len,
     );
     graphics.fillStyle(thrusterCoreColor, 0.92);
     graphics.fillTriangle(
-      player.x - halfW * 0.48,
+      _player.x - halfW * 0.48,
       topY,
-      player.x + halfW * 0.48,
+      _player.x + halfW * 0.48,
       topY,
-      player.x,
+      _player.x,
       topY + len * 0.62,
     );
   }

@@ -40,6 +40,16 @@ export class ScoringSystem {
   /** Subscribe to combat, wave lifecycle, damage, and render events. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      this.connectWaveEvents(loop),
+      this.connectCombatEvents(loop),
+      loop.on("move", () => this.tickCombo(loop)),
+      loop.on("render", () => this.emitSnapshot(loop)),
+    ]);
+  }
+
+  /** Subscribe to wave transitions and boss intermission boundaries. */
+  private connectWaveEvents(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
       loop.on("wave:start", () => this.resetWaveCounters()),
       loop.on("boss:spawn", ({ bossId }) => {
         this.activeBossId = bossId;
@@ -48,6 +58,15 @@ export class ScoringSystem {
         this.intermission = true;
         this.activeBossId = undefined;
       }),
+      loop.on("wave:cleared", ({ waveNumber }) =>
+        this.settleWaveBonuses(loop, waveNumber),
+      ),
+    ]);
+  }
+
+  /** Subscribe to shots, hits, kills, escapes, and player life changes. */
+  private connectCombatEvents(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
       loop.on("enemy:escaped", () => {
         this.waveEscaped += 1;
       }),
@@ -71,11 +90,9 @@ export class ScoringSystem {
       loop.on("player:damaged", ({ livesRemaining }) =>
         this.handleDamage(loop, livesRemaining),
       ),
-      loop.on("move", () => this.tickCombo(loop)),
-      loop.on("wave:cleared", ({ waveNumber }) =>
-        this.settleWaveBonuses(loop, waveNumber),
-      ),
-      loop.on("render", () => this.emitSnapshot(loop)),
+      loop.on("player:livesChanged", ({ lives }) => {
+        this.lives = Math.max(0, lives);
+      }),
     ]);
   }
 

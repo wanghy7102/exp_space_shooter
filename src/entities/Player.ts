@@ -4,22 +4,17 @@ import {
   type SpecialTimers,
 } from "../config/weapons";
 import { playerConfig } from "../config";
-import {
-  computePlayerStats,
-  isBossWaveNumber,
-  pickupConfig,
-} from "../config/campaign";
+import { computePlayerStats, pickupConfig } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
-import type { AxisInput, Events, PickupKind, UpgradeId } from "../events/types";
+import type { AxisInput, Events, PickupKind } from "../events/types";
 
 export interface PlayerOptions {
   readonly initialLives?: number;
   readonly initialWeaponLevel?: number;
-  readonly initialUpgrades?: readonly UpgradeId[];
 }
 
 /** Clamp a numeric value into the closed interval `[min, max]`. */
@@ -28,8 +23,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Own player position, sustained fire, remaining lives, invulnerability,
- * temporary pickup timers, and permanent boss upgrades.
+ * Own player position, sustained fire, remaining lives (uncapped),
+ * invulnerability, and temporary pickup timers.
  */
 export class Player {
   private stage: Events["boss:aftermath"]["stage"] | undefined;
@@ -47,13 +42,11 @@ export class Player {
   private weaponLevel: number;
   private readonly specials: SpecialTimers = { missile: 0, blast: 0 };
   private readonly cooldown: SpecialTimers = { missile: 0, blast: 0 };
-  private upgrades: UpgradeId[];
 
-  /** Create a player with optional starting lives and permanent upgrades. */
+  /** Create a player with optional starting lives and cannon stage. */
   constructor(options: PlayerOptions = {}) {
     this.weaponLevel = options.initialWeaponLevel ?? 0;
     this.lives = options.initialLives ?? playerConfig.initialLives;
-    this.upgrades = [...(options.initialUpgrades ?? [])];
   }
 
   /** Subscribe to input, campaign progression, simulation phases, damage, and render snapshots. */
@@ -61,9 +54,17 @@ export class Player {
     return combineUnsubscribes([
       loop.on("boss:aftermath", ({ stage }) => {
         this.stage = stage;
-        this.x = playerConfig.startX;
-        this.y = playerConfig.startY;
-        this.releaseControls();
+        this.fireHeld = false;
+        this.fireQueued = false;
+      }),
+      loop.on("boss:lifeAwarded", () => {
+        if (this.lives <= 0) return;
+        this.lives += 1;
+        loop.emit({
+          type: "player:livesChanged",
+          lives: this.lives,
+          awarded: true,
+        });
       }),
       loop.on("input:move", ({ x, y }) => {
         this.moveX = x;
@@ -78,15 +79,9 @@ export class Player {
         this.fireHeld = false;
       }),
       loop.on("run:pauseChanged", () => this.releaseControls()),
-      loop.on("wave:start", ({ waveNumber, seamless }) =>
-        this.handleWaveStart(waveNumber, seamless),
-      ),
-      loop.on("upgrade:granted", ({ upgrades }) => {
-        this.upgrades = [...upgrades];
-      }),
-      loop.on("loadout:changed", ({ weaponLevel, upgrades }) => {
+      loop.on("wave:start", ({ seamless }) => this.handleWaveStart(seamless)),
+      loop.on("loadout:changed", ({ weaponLevel }) => {
         this.weaponLevel = weaponLevel;
-        this.upgrades = [...upgrades];
       }),
       loop.on("pickup:collected", ({ kind }) => this.applyPickup(kind)),
       loop.on("move", () => this.step(loop)),
@@ -97,46 +92,32 @@ export class Player {
   }
 
   /** Discard steering and queued shots at an input boundary. */
-  private releaseControls() {
+  private releaseControls(): void {
     this.moveX = this.moveY = 0;
     this.fireHeld = this.fireQueued = false;
   }
-  /** Reset buffered shots on wave entry, keep seamless steering, and grant boss-entry Aegis shield. */
-  private handleWaveStart(waveNumber: number, seamless?: boolean): void {
-    if (this.stage) {
-      this.stage = undefined;
-      this.x = playerConfig.startX;
-      this.y = playerConfig.startY;
-    }
+
+  /** Clear aftermath staging while preserving seamless flight steering. */
+  private handleWaveStart(seamless?: boolean): void {
+    this.stage = undefined;
     if (!seamless) {
       this.releaseControls();
-    }
-    const stats = computePlayerStats(
-      this.upgrades,
-      this.tempOverchargeTicks > 0,
-    );
-    if (isBossWaveNumber(waveNumber) && stats.hasBossEntryShield) {
-      this.tempShieldTicks = Math.max(
-        this.tempShieldTicks,
-        stats.shieldPickupDurationTicks,
-      );
     }
   }
 
   /** Grant or refresh a temporary pickup effect duration. */
   private applyPickup(kind: PickupKind): void {
-    const stats = computePlayerStats(
-      this.upgrades,
-      this.tempOverchargeTicks > 0,
-    );
+    const stats = computePlayerStats(this.tempOverchargeTicks > 0);
     if (kind === "shield") {
       this.tempShieldTicks = stats.shieldPickupDurationTicks;
       return;
     }
-    if (kind === "overcharge")
+    if (kind === "overcharge") {
       this.tempOverchargeTicks = pickupConfig.overchargeDurationTicks;
-    if (kind === "missile" || kind === "blast")
+    }
+    if (kind === "missile" || kind === "blast") {
       this.specials[kind] = pickupConfig.specialDurationTicks;
+    }
   }
 
   /** Tick down post-hit invulnerability and temporary pickup durations. */
@@ -166,16 +147,12 @@ export class Player {
   }
 
   /**
-   * Advance timers, move within clamped bounds, publish player position for
-   * aimed enemies, and emit straight-up shots on the simulation clock.
+   * Advance timers (frozen during boss destruction), move within clamped bounds,
+   * publish player position, and emit straight-up shots on the simulation clock.
    */
   private step(loop: EventLoop<Events>): void {
-    if (this.stage === "destroying") return;
     if (!this.stage) this.advanceTimers(loop);
-    const stats = computePlayerStats(
-      this.upgrades,
-      this.tempOverchargeTicks > 0,
-    );
+    const stats = computePlayerStats(this.tempOverchargeTicks > 0);
 
     const scale = this.moveX !== 0 && this.moveY !== 0 ? Math.SQRT1_2 : 1;
     const stepDistance = stats.moveSpeedPxPerTick * scale;
@@ -223,10 +200,7 @@ export class Player {
 
   /** Emit an immutable player snapshot for rendering and HUD sync. */
   private emitSnapshot(loop: EventLoop<Events>): void {
-    const stats = computePlayerStats(
-      this.upgrades,
-      this.tempOverchargeTicks > 0,
-    );
+    const stats = computePlayerStats(this.tempOverchargeTicks > 0);
     loop.emit({
       type: "render:player",
       player: {
@@ -236,7 +210,6 @@ export class Player {
         invulnerabilityTicks: this.invulnerabilityTicks,
         tempShieldTicks: this.tempShieldTicks,
         tempOverchargeTicks: this.tempOverchargeTicks,
-        upgrades: [...this.upgrades],
         weaponLevel: this.weaponLevel,
         missileTicks: this.specials.missile,
         blastTicks: this.specials.blast,
@@ -261,10 +234,7 @@ export class Player {
       return;
     }
 
-    const stats = computePlayerStats(
-      this.upgrades,
-      this.tempOverchargeTicks > 0,
-    );
+    const stats = computePlayerStats(this.tempOverchargeTicks > 0);
     this.lives -= 1;
     this.tempOverchargeTicks = 0;
     for (const kind of ["missile", "blast"] as const) {

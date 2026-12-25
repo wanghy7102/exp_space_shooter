@@ -1,18 +1,11 @@
 import type { EnemyKind, PickupKind } from "../config";
-import type { UpgradeId } from "../config/campaign";
 import type { HazardKind } from "../config/hazards";
 
 export type AxisInput = -1 | 0 | 1;
 export type ProjectileOwner = "player" | "enemy";
 export type RunOutcome = "game-over" | "victory";
 export type RunStatus =
-  | "playing"
-  | "destroying"
-  | "choosing"
-  | "paused"
-  | "title"
-  | RunOutcome
-  | "checkpoint-prompt";
+  "playing" | "destroying" | "paused" | "title" | RunOutcome;
 export type PlayerHitSource = "satellite" | "enemy" | "enemy-projectile";
 
 export interface ColliderBox {
@@ -29,7 +22,6 @@ export interface PlayerSnapshot {
   readonly invulnerabilityTicks: number;
   readonly tempShieldTicks: number;
   readonly tempOverchargeTicks: number;
-  readonly upgrades: readonly UpgradeId[];
   readonly weaponLevel: number;
   readonly missileTicks: number;
   readonly blastTicks: number;
@@ -114,19 +106,4 @@ export interface ScoreSnapshot {
   readonly comboMultiplier: number;
   readonly comboTimerTicks: number;
   readonly lastBonuses: WaveBonusBreakdown | undefined;
-}
-
-export interface CheckpointRecord {
-  readonly version: 1;
-  readonly weaponLevel?: number;
-  readonly completedBossWave: number;
-  readonly nextWave: number | null;
-  readonly upgrades: readonly UpgradeId[];
-  readonly campaignCompleted: boolean;
-}
-
-export interface CheckpointSnapshot {
-  readonly record: CheckpointRecord | null;
-  readonly canContinue: boolean;
-  readonly storageError: string | null;
 }
