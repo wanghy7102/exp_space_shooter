@@ -48,11 +48,11 @@ it("layers both specials, freezes them on pause, refreshes and expires without l
   ]);
   world.loop.emit({ type: "run:pause" });
   world.stepTicks(120);
-  expect(world.snapshot.player?.blastTicks).toBe(599);
+  expect(world.snapshot.player?.blastTicks).toBe(419);
   world.loop.emit({ type: "run:togglePause" });
   world.stepTicks(200);
   collect(world, "blast");
-  world.stepTicks(396);
+  world.stepTicks(216);
   expect(expired).toEqual([]);
   world.stepTicks(1);
   expect(expired).toEqual(["missile"]);
@@ -78,22 +78,24 @@ it("accelerates recovery only after damage, skips bosses and stops modules at ma
       isBoss,
     });
   kill(true);
-  kill();
-  kill();
+  for (let i = 0; i < 8; i++) kill();
   expect(drops).toEqual([]);
   kill();
   world.stepTicks(1);
   expect(world.snapshot.player?.weaponLevel).toBe(1);
   world.loop.emit({ type: "player:hit", source: "enemy" });
   expect(world.render().player?.weaponLevel).toBe(0);
-  kill();
+  for (let i = 0; i < 5; i++) kill();
+  // Kill 14 since run start triggers the first special while recovery waits for kill 6.
+  expect(drops).toEqual(["weapon", "missile"]);
   kill();
   world.stepTicks(1);
-  expect(drops).toEqual(["weapon", "weapon"]);
+  expect(drops).toEqual(["weapon", "missile", "weapon"]);
   for (let i = 0; i < 3; i++) collect(world, "weapon");
   drops.length = 0;
-  for (let i = 0; i < 11; i++) kill();
-  expect(drops).toEqual(["missile", "blast", "missile"]);
+  // killsSinceSpecial is 1 after the 6th recovery kill, so 41 kills trigger 3 specials.
+  for (let i = 0; i < 41; i++) kill();
+  expect(drops).toEqual(["blast", "missile", "blast"]);
 });
 
 it("preserves utility and defense on damage and restores the pre-loss checkpoint", () => {
@@ -121,7 +123,7 @@ it("preserves utility and defense on damage and restores the pre-loss checkpoint
 
 it("keeps earned drop progress after losing a legacy plasma core", () => {
   const world = createTestWorld({ initialUpgrades: ["plasma-core-1"] });
-  for (const id of [1, 2]) {
+  for (const id of [1, 2, 3, 4, 5, 6]) {
     world.loop.emit({
       type: "enemy:killed",
       kind: "straight",
