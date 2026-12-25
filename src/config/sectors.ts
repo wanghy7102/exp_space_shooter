@@ -4,6 +4,7 @@ import {
   waveOneSchedule,
   type EnemySpawnSpec,
 } from "../config";
+import { sectorBosses } from "./bosses";
 import type { BossWaveSpec } from "./campaign";
 
 export interface WaveDefinition {
@@ -12,90 +13,6 @@ export interface WaveDefinition {
   readonly enemies: readonly EnemySpawnSpec[];
   readonly boss: BossWaveSpec | null;
 }
-
-/**
- * Sector overview (all tuning values are provisional M2 starting points):
- * - Sector 1 (1–5):   Vanguard Approach — 1 HP mixed enemies; Boss: Iron Sentinel (10 HP)
- * - Sector 2 (6–10):  Armored Flotilla — 2 HP elites; Boss: Twin Striker (22 HP)
- * - Sector 3 (11–15): Crossfire Belt — dual shooters, 2 HP; Boss: Arc Weaver (28 HP)
- * - Sector 4 (16–20): Heavy Interceptor Corps — 3 HP elites; Boss: Bastion Cruiser (45 HP)
- * - Sector 5 (21–25): Rift Stalkers — 3–4 HP fast waves; Boss: Void Harbinger (54 HP)
- * - Sector 6 (26–30): Citadel Core — 4 HP elites; Boss: Eclipse Sovereign (80 HP)
- */
-const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
-  5: {
-    sector: 1,
-    name: "Iron Sentinel",
-    maxHp: 10,
-    spawnTick: 90,
-    patrolSpeedPxPerTick: 1.8,
-    attackCooldownTicks: 75,
-    telegraphTicks: 45,
-    shotSpeedPxPerTick: 3.1,
-    patterns: ["spread-3"],
-    verticalBobAmplitudePx: 0,
-  },
-  10: {
-    sector: 2,
-    name: "Twin Striker",
-    maxHp: 22,
-    spawnTick: 95,
-    patrolSpeedPxPerTick: 2.1,
-    attackCooldownTicks: 68,
-    telegraphTicks: 42,
-    shotSpeedPxPerTick: 3.3,
-    patterns: ["aimed-burst-2", "spread-3"],
-    verticalBobAmplitudePx: 10,
-  },
-  15: {
-    sector: 3,
-    name: "Arc Weaver",
-    maxHp: 28,
-    spawnTick: 95,
-    patrolSpeedPxPerTick: 2.3,
-    attackCooldownTicks: 64,
-    telegraphTicks: 40,
-    shotSpeedPxPerTick: 3.5,
-    patterns: ["spread-5", "aimed-burst-2"],
-    verticalBobAmplitudePx: 14,
-  },
-  20: {
-    sector: 4,
-    name: "Bastion Cruiser",
-    maxHp: 45,
-    spawnTick: 100,
-    patrolSpeedPxPerTick: 2.4,
-    attackCooldownTicks: 60,
-    telegraphTicks: 38,
-    shotSpeedPxPerTick: 3.6,
-    patterns: ["spread-5", "aimed-burst-3"],
-    verticalBobAmplitudePx: 16,
-  },
-  25: {
-    sector: 5,
-    name: "Void Harbinger",
-    maxHp: 54,
-    spawnTick: 100,
-    patrolSpeedPxPerTick: 2.6,
-    attackCooldownTicks: 56,
-    telegraphTicks: 36,
-    shotSpeedPxPerTick: 3.8,
-    patterns: ["spread-7", "aimed-burst-3"],
-    verticalBobAmplitudePx: 18,
-  },
-  30: {
-    sector: 6,
-    name: "Eclipse Sovereign",
-    maxHp: 80,
-    spawnTick: 100,
-    patrolSpeedPxPerTick: 2.8,
-    attackCooldownTicks: 52,
-    telegraphTicks: 34,
-    shotSpeedPxPerTick: 4.0,
-    patterns: ["spread-7", "aimed-burst-3", "spread-5"],
-    verticalBobAmplitudePx: 20,
-  },
-};
 
 /** Choose a deterministic optional pickup drop for a wave enemy slot. */
 function pickDropKind(
@@ -112,21 +29,51 @@ function pickDropKind(
   return undefined;
 }
 
-type Formation = "row" | "wing" | "left" | "right" | "escort";
+type Formation =
+  "row" | "wing" | "left" | "right" | "lower-left" | "lower-right" | "escort";
 const patterns: readonly Formation[] = [
   "escort",
   "left",
+  "lower-left",
   "wing",
   "right",
+  "lower-right",
   "row",
 ];
 
-/** Introduce one maneuver at a time before combining them in later sectors. */
-function formationFor(wave: number, group: number): Formation {
-  if (wave === 2) return group === 0 ? "row" : "left";
-  if (wave === 3) return group === 0 ? "wing" : "right";
-  if (wave === 4) return group === 0 ? "escort" : "wing";
+/** Pair overlapping formations by sector while keeping early waves readable. */
+function waveFormations(wave: number, sector: number): readonly Formation[] {
+  if (wave === 2) return ["row", "left"];
+  if (wave === 3) return ["wing", "right"];
+  if (wave === 4) return ["escort", "lower-right"];
+  if (sector === 2) {
+    if (wave === 7) return ["wing", "lower-left"];
+    if (wave === 8) return ["escort", "lower-right"];
+    return ["left", "right"];
+  }
+  if (sector <= 4) {
+    return wave % 2 === 0
+      ? ["left", "right", "wing"]
+      : ["escort", "lower-left", "lower-right"];
+  }
+  return wave % 2 === 0
+    ? ["escort", "left", "right", "lower-left"]
+    : ["wing", "lower-left", "lower-right", "row"];
+}
+
+/** Pick a deterministic formation pattern from the rotating pool. */
+function groupFormation(wave: number, group: number): Formation {
   return patterns[(wave + group) % patterns.length] ?? "row";
+}
+
+/** Return true for upper or lower flank file formations. */
+function isSideFormation(formation: Formation): boolean {
+  return (
+    formation === "left" ||
+    formation === "right" ||
+    formation === "lower-left" ||
+    formation === "lower-right"
+  );
 }
 
 /** Offset arrivals in ticks so common flight speed holds rows, diagonals and chevrons. */
@@ -137,7 +84,7 @@ function slotFor(
 ): EnemySpawnSpec {
   const offset = index - (size - 1) / 2;
   const x = viewport.width / 2 + offset * formationConfig.laneSpacing;
-  if (formation === "left" || formation === "right") {
+  if (isSideFormation(formation)) {
     return {
       path: formation,
       x,
@@ -160,27 +107,49 @@ function slotFor(
   };
 }
 
+/** Target total regular ships per non-boss wave under M12 overlapping pacing. */
+function waveEnemyCount(
+  waveNumber: number,
+  sector: number,
+  stepInSector: number,
+): number {
+  if (waveNumber === 2) return 7;
+  if (waveNumber === 3) return 8;
+  if (waveNumber === 4) return 8;
+  if (sector === 2) return Math.min(10, 8 + stepInSector - 1);
+  if (sector <= 4) return Math.min(14, 10 + stepInSector);
+  return Math.min(20, 14 + stepInSector + (sector === 6 ? 1 : 0));
+}
+
+/** Stagger group launch intervals so formations overlap without blocking every lane. */
+function groupGapFor(waveNumber: number, sector: number): number {
+  if (waveNumber === 2) return 176;
+  if (waveNumber === 3) return 153;
+  if (sector <= 1) return 148;
+  if (sector === 2) return 96;
+  if (sector <= 4) return 78;
+  return 62;
+}
+
 /** Build deterministic escalating enemy formations for non-boss waves. */
 function buildStandardWave(waveNumber: number, sector: number): WaveDefinition {
   const stepInSector = ((waveNumber - 1) % 5) + 1;
-  const enemyCount = Math.min(
-    13,
-    5 + sector + stepInSector - Number(sector === 1),
-  );
-
-  const groupGapTicks =
-    waveNumber === 2 ? 176 : Math.max(118, 160 - sector * 7);
+  const formations = waveFormations(waveNumber, sector);
+  const enemyCount = waveEnemyCount(waveNumber, sector, stepInSector);
+  const groupGapTicks = groupGapFor(waveNumber, sector);
   const baseHp = Math.min(4, Math.ceil((sector + 1) / 2));
   const speedMultiplier = Number(
     (1 + (sector - 1) * 0.06 + (stepInSector - 1) * 0.02).toFixed(2),
   );
   const enemies: EnemySpawnSpec[] = [];
-  // Leave at least three ships for each remaining flight.
-  const groups = Math.ceil(enemyCount / 5);
+  const groups = formations.length;
   for (let group = 0; group < groups; group++) {
     const remaining = enemyCount - enemies.length;
-    const size = Math.min(5, remaining - 3 * (groups - group - 1));
-    const formation = formationFor(waveNumber, group);
+    if (remaining <= 0) break;
+    const minReserve = waveNumber === 2 || waveNumber === 3 ? 3 : 2;
+    const minLeft = Math.max(0, groups - group - 1) * minReserve;
+    const size = Math.max(1, Math.min(5, remaining - minLeft));
+    const formation = formations[group] ?? groupFormation(waveNumber, group);
     for (let index = 0; index < size; index++) {
       const i = enemies.length;
       const slot = slotFor(formation, index, size);

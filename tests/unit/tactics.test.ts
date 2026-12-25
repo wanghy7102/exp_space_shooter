@@ -121,16 +121,3 @@ it("keeps drops from partially visible ships reachable on either edge", () => {
     expect(w.snapshot.player?.tempShieldTicks).toBeGreaterThan(0);
   }
 });
-
-it("warns of each side entry and clears the cue after the file passes", () => {
-  for (const [wave, tick, edge] of [
-    [2, 200, "left"],
-    [3, 177, "right"],
-  ] as const) {
-    const w = createTestWorld({ startWave: wave });
-    w.stepTicks(tick - 15);
-    expect(w.snapshot.wave?.incomingSide).toBe(edge);
-    w.stepTicks(60);
-    expect(w.snapshot.wave?.incomingSide).toBeUndefined();
-  }
-});

@@ -25,6 +25,7 @@ interface EnemyCandidate {
   readonly box: ColliderBox;
   readonly hp: number;
   readonly isBoss?: boolean;
+  readonly contactHarmless?: boolean;
 }
 
 interface ProjectileCandidate {
@@ -267,7 +268,9 @@ export class CollisionResolver {
     }
 
     for (const enemy of this.enemies) {
-      if (destroyedEnemies.has(enemy.enemyId)) continue;
+      if (destroyedEnemies.has(enemy.enemyId) || enemy.contactHarmless) {
+        continue;
+      }
       if (!boxesOverlap(enemy.box, playerBox)) continue;
       loop.emit({ type: "player:hit", source: "enemy" });
     }

@@ -30,6 +30,7 @@ function createMemoryStorage() {
 function clearCurrentWave(
   world: ReturnType<typeof createTestWorld>,
   expectedWave: number,
+  pickupMode: "collect-weapons" | "dodge-all" | "idle" = "idle",
 ) {
   let guard = 0;
   const unsubHazard = world.loop.on("render:satellite", ({ satellite }) => {
@@ -49,6 +50,36 @@ function clearCurrentWave(
     guard < 900
   ) {
     guard += 1;
+    if (pickupMode === "collect-weapons") {
+      const target = world.snapshot.pickups.find((p) => p.kind === "weapon");
+      const px = world.snapshot.player?.x ?? 240;
+      const moveX = target
+        ? Math.abs(target.x - px) > 10
+          ? Math.sign(target.x - px)
+          : 0
+        : 0;
+      world.loop.emit({ type: "input:move", x: moveX as -1 | 0 | 1, y: 0 });
+    } else if (pickupMode === "dodge-all") {
+      const px = world.snapshot.player?.x ?? 240;
+      const py = world.snapshot.player?.y ?? 28;
+      // Steer toward the horizontal lane farthest from falling pickups.
+      const candidates = world.snapshot.pickups.filter((p) => p.y <= py + 56);
+      let bestX = px;
+      let bestDist = -1;
+      for (let cx = 28; cx <= 452; cx += 28) {
+        const minDist =
+          candidates.length === 0
+            ? Math.abs(cx - 240)
+            : Math.min(...candidates.map((p) => Math.abs(cx - p.x)));
+        if (minDist > bestDist) {
+          bestDist = minDist;
+          bestX = cx;
+        }
+      }
+      const moveX =
+        Math.abs(bestX - px) > 8 ? (Math.sign(bestX - px) as -1 | 1) : 0;
+      world.loop.emit({ type: "input:move", x: moveX, y: 0 });
+    }
     world.stepTicks(1);
     const damage = world.snapshot.player?.shotDamage ?? 1;
     for (const enemy of world.snapshot.enemies) {
@@ -70,6 +101,8 @@ function clearCurrentWave(
     }
   }
   unsubHazard();
+  if (pickupMode !== "idle")
+    world.loop.emit({ type: "input:move", x: 0, y: 0 });
   world.render();
   if (expectedWave % 5 === 0) collectReward(world, expectedWave);
   return guard;
@@ -118,7 +151,7 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
 
     for (let expectedWave = 1; expectedWave <= 30; expectedWave++) {
       expect(world.snapshot.wave?.waveNumber).toBe(expectedWave);
-      clearCurrentWave(world, expectedWave);
+      clearCurrentWave(world, expectedWave, "collect-weapons");
       if (expectedWave === 30) {
         expect(world.snapshot.status).toBe("victory");
       } else {
@@ -235,18 +268,18 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
         initialUpgrades: earnedUpgrades,
       });
 
-      // Park at the far left edge so no falling pickup drops can be collected.
-      world.loop.emit({ type: "input:move", x: -1, y: 0 });
-      world.stepTicks(100);
+      // Park at the top-left corner above side entries so no falling pickup drops can land on the ship.
+      world.loop.emit({ type: "input:move", x: -1, y: -1 });
+      world.stepTicks(200);
       world.loop.emit({ type: "input:move", x: 0, y: 0 });
 
       // Verify each wave in the sector can be cleared without collecting temporary pickups.
       for (let waveNumber = startWave; waveNumber <= endWave; waveNumber++) {
-        // Re-park at left edge after wave:start clears held input.
-        world.loop.emit({ type: "input:move", x: -1, y: 0 });
+        // Re-park at top-left after wave:start clears held input.
+        world.loop.emit({ type: "input:move", x: -1, y: -1 });
         world.stepTicks(1);
         world.loop.emit({ type: "input:move", x: 0, y: 0 });
-        const ticksToClear = clearCurrentWave(world, waveNumber);
+        const ticksToClear = clearCurrentWave(world, waveNumber, "idle");
         expect(ticksToClear).toBeLessThan(900);
         if (waveNumber === 30) {
           expect(world.snapshot.status).toBe("victory");

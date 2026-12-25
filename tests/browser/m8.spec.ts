@@ -48,10 +48,8 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
       await expect(page.getByTestId("score")).toHaveText("600");
       await expect(page.getByTestId("lives")).toHaveText("3");
       expect(await marker(page, 0xff5019)).toBe(0);
-      // Left warning precedes the diagonal file even with reduced motion.
+      // M12 removed directional side arrows for regular enemy arrivals.
       await page.clock.runFor(800);
-      expect(await marker(page, 0xffbb36, [0, 45, 26, 26])).toBeGreaterThan(12);
-      await page.clock.runFor(1400);
       expect(await marker(page, 0xffbb36, [0, 45, 26, 26])).toBe(0);
     },
   );
