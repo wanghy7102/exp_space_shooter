@@ -135,3 +135,13 @@ These are starting proposals for review. They do not change approved mechanics.
 3. Switch backdrops and play one-second sector-themed crossing streaks on seamless boss transitions, omitting crossings on checkpoint continue and reduced motion.
 4. Apply multi-sector [adaptive music](../specs/003-audio.md#m11-multi-sector-mix) across waves 1–30, fix boss wreck sector lookup, key `rewardModules` with complete upgrade names, and unify domain wiring via `connectDomainWorld`.
 5. Verify in unit tests, Chromium across sectors, and extracted-ZIP distribution smoke tests.
+
+## Proposed sequence after M11
+
+See [combat difficulty proposals](../specs/011-combat-difficulty.md) for behavior, tuning targets and acceptance checks.
+
+1. M12 — Flanking attacks and overlapping formations.
+2. M13 — Scarcer upgrades and recovery.
+3. M14 — Boss endurance and attack patterns.
+4. M15 — Campaign balance review.
+5. M16 — Reserved for the former M12 pending its original description.
