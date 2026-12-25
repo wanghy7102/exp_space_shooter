@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { installPlayerShotMultiplier } from "./bossAccel";
 import { marker } from "./marker";
 
 test.use({ baseURL: "http://127.0.0.1:4174" });
@@ -54,6 +55,7 @@ test("switches backdrop from Sector 2 to Sector 3 on reward collection", async (
 }) => {
   await page.clock.install();
   await page.goto("./?wave=10&autostart=1&weaponLevel=4&upgrades=1");
+  await installPlayerShotMultiplier(page, 24);
   await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
   const initialBg = await page.evaluate(
     () => document.body.style.backgroundImage,

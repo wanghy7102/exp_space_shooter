@@ -103,6 +103,14 @@ export class UpgradeSystem {
     });
   }
 
+  /** Compute how many regular kills are required before the next cannon drop. */
+  private moduleDropInterval(): number {
+    if (this.weaponLevel < this.recoveryTarget) return dropThresholds.recovery;
+    return this.weaponLevel === 0
+      ? dropThresholds.first
+      : dropThresholds.normal;
+  }
+
   /**
    * Count regular kills across waves (skipping bosses and freezing module progress
    * at max cannon level). Defer drops on scripted pickup slots and prioritize
@@ -110,18 +118,13 @@ export class UpgradeSystem {
    */
   private drop(
     loop: EventLoop<Events>,
-    { isBoss, dropPickup, x, y }: Events["enemy:killed"],
+    { isBoss, noUpgradeDrop, dropPickup, x, y }: Events["enemy:killed"],
   ): void {
-    if (isBoss) return;
+    if (isBoss || noUpgradeDrop) return;
     if (this.weaponLevel < maxWeaponLevel) this.killsSinceModule++;
     this.killsSinceSpecial++;
     if (dropPickup) return;
-    const moduleInterval =
-      this.weaponLevel < this.recoveryTarget
-        ? dropThresholds.recovery
-        : this.weaponLevel === 0
-          ? dropThresholds.first
-          : dropThresholds.normal;
+    const moduleInterval = this.moduleDropInterval();
     if (
       this.weaponLevel < maxWeaponLevel &&
       this.killsSinceModule >= moduleInterval

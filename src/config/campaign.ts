@@ -207,6 +207,14 @@ export function computePlayerStats(
 
 export type BossAttackPattern =
   "spread-3" | "aimed-burst-2" | "spread-5" | "aimed-burst-3" | "spread-7";
+export type BossPhase2Action = "sweep" | "escort";
+export type BossPhase3Signature =
+  | "split-twin"
+  | "cross-salvo"
+  | "arc-curtain"
+  | "bastion-wall"
+  | "rift-pincer"
+  | "eclipse-lance";
 
 export interface BossWaveSpec {
   readonly sector: number;
@@ -218,6 +226,8 @@ export interface BossWaveSpec {
   readonly telegraphTicks: number;
   readonly shotSpeedPxPerTick: number;
   readonly patterns: readonly BossAttackPattern[];
+  readonly phase2Action: BossPhase2Action;
+  readonly phase3Signature: BossPhase3Signature;
   readonly verticalBobAmplitudePx: number;
 }
 
@@ -234,6 +244,8 @@ export const bossConfig = {
   cannonHealthFraction: 0.18,
   stageCooldown: { 1: 1, 2: 0.75, 3: 0.42 } as const,
   stageSpeed: { 1: 1, 2: 1.15, 3: 1.35 } as const,
+  // Outer cannon fan rays glance off boss main armor to curb wide-hull shotgun melting.
+  spreadRayHullDamage: 1,
   // Inset the contact box to ignore sparse wing tips and engine glow.
   hitHalfWidth: Math.round(bossHalfWidth * 0.875),
   hitHalfHeight: Math.round(bossHalfHeight * 0.875),

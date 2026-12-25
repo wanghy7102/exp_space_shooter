@@ -44,10 +44,19 @@ function clearCurrentWave(
       });
     }
   });
+  // Synthetic wave-clear harness isolates campaign progression from stationary-pilot hits.
+  const clearEnemyShots = () => {
+    for (const shot of world.snapshot.projectiles) {
+      if (shot.owner === "enemy") {
+        world.loop.emit({ type: "projectile:consume", projectileId: shot.id });
+      }
+    }
+  };
+  const maxTicks = expectedWave % 5 === 0 ? 4000 : 900;
   while (
     world.snapshot.status === "playing" &&
     world.snapshot.wave?.waveNumber === expectedWave &&
-    guard < 900
+    guard < maxTicks
   ) {
     guard += 1;
     if (pickupMode === "collect-weapons") {
@@ -81,6 +90,7 @@ function clearCurrentWave(
       world.loop.emit({ type: "input:move", x: moveX, y: 0 });
     }
     world.stepTicks(1);
+    clearEnemyShots();
     const damage = world.snapshot.player?.shotDamage ?? 1;
     for (const enemy of world.snapshot.enemies) {
       world.loop.emit({
@@ -203,7 +213,7 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
       defeats++;
     });
     // Reach the last exposed segment before testing simultaneous lethal hits.
-    for (let tick = 1; tick <= 350; tick++) {
+    for (let tick = 1; tick <= 600; tick++) {
       world.stepTicks(1);
       for (const enemy of world.snapshot.enemies) {
         world.loop.emit({
@@ -280,7 +290,7 @@ describe("M2c 30-wave campaign, six bosses, completion save, and victory", () =>
         world.stepTicks(1);
         world.loop.emit({ type: "input:move", x: 0, y: 0 });
         const ticksToClear = clearCurrentWave(world, waveNumber, "idle");
-        expect(ticksToClear).toBeLessThan(900);
+        expect(ticksToClear).toBeLessThan(waveNumber % 5 === 0 ? 4000 : 900);
         if (waveNumber === 30) {
           expect(world.snapshot.status).toBe("victory");
         } else {

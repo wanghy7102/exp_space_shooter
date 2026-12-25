@@ -19,18 +19,16 @@ import {
   type Unsubscribe,
 } from "../events/EventLoop";
 import type { Events } from "../events/types";
-import { flankProtectionEndPoint, isLowerFlank } from "../utils/flightPaths";
+import { isLowerFlank } from "../utils/flightPaths";
+import {
+  approveFlankEntry,
+  buildBossEscortSpecs,
+  type DeferredSpawn,
+} from "../utils/waveSpawns";
 
 export interface WaveDirectorOptions {
   readonly startWave?: number;
   readonly customWave?: WaveDefinition;
-}
-
-interface DeferredSpawn {
-  readonly entry: EnemySpawnSpec;
-  readyTick: number;
-  delayCount: number;
-  entryY: number;
 }
 
 /**
@@ -51,6 +49,7 @@ export class WaveDirector {
   private playerY: number = playerConfig.startY;
   private readonly deferredSpawns: DeferredSpawn[] = [];
   private readonly activeEnemyIds = new Set<number>();
+  private readonly bossEscortIds = new Set<number>();
   private resolvedCount = 0;
   private waveCleared = false;
 
@@ -89,6 +88,9 @@ export class WaveDirector {
         if (!isBoss) this.markResolved(enemyId);
       }),
       loop.on("enemy:escaped", ({ enemyId }) => this.markResolved(enemyId)),
+      loop.on("boss:escortRequest", (event) =>
+        this.spawnBossEscorts(loop, event),
+      ),
       loop.on("boss:defeated", () => this.markBossDefeated()),
       loop.on("evaluateOutcome", () => this.checkWaveClear(loop)),
       loop.on("render", () => this.emitSnapshot(loop)),
@@ -112,6 +114,7 @@ export class WaveDirector {
     this.nextSpawnIndex = 0;
     this.deferredSpawns.length = 0;
     this.activeEnemyIds.clear();
+    this.bossEscortIds.clear();
     this.resolvedCount = 0;
     this.waveCleared = false;
   }
@@ -169,7 +172,9 @@ export class WaveDirector {
         index += 1;
         continue;
       }
-      if (!this.approveFlankEntry(item)) {
+      if (
+        !approveFlankEntry(item, this.elapsedTicks, this.playerX, this.playerY)
+      ) {
         index += 1;
         continue;
       }
@@ -178,51 +183,26 @@ export class WaveDirector {
     }
   }
 
-  /** Delay lower-flank entries if their protected path would end directly on the player. */
-  private approveFlankEntry(item: DeferredSpawn): boolean {
-    const path = item.entry.path;
-    if (!isLowerFlank(path)) return true;
-    const speed = item.entry.speedMultiplier ?? 1;
-    const end = flankProtectionEndPoint(path, item.entryY, speed);
-    const clearance = Math.hypot(end.x - this.playerX, end.y - this.playerY);
-    if (clearance >= formationConfig.flankSafeClearancePx) return true;
-    if (item.delayCount >= formationConfig.maxFlankDelayTicks) {
-      // Pick whichever bottom-quarter altitude maximizes clearance so a camper cannot deadlock the wave.
-      const minEnd = flankProtectionEndPoint(
-        path,
-        formationConfig.lowerMinEntryY,
-        speed,
-      );
-      const maxEnd = flankProtectionEndPoint(
-        path,
-        formationConfig.lowerMaxEntryY,
-        speed,
-      );
-      const minClearance = Math.hypot(
-        minEnd.x - this.playerX,
-        minEnd.y - this.playerY,
-      );
-      const maxClearance = Math.hypot(
-        maxEnd.x - this.playerX,
-        maxEnd.y - this.playerY,
-      );
-      item.entryY =
-        minClearance >= maxClearance
-          ? formationConfig.lowerMinEntryY
-          : formationConfig.lowerMaxEntryY;
-      return true;
+  /** Spawn boss-requested Phase 2 escorts within the sector cap and flagged non-farmable. */
+  private spawnBossEscorts(
+    loop: EventLoop<Events>,
+    { count }: Events["boss:escortRequest"],
+  ): void {
+    if (!this.bossSpec || this.bossDefeated) return;
+    const cap = formationConfig.sectorEnemyCaps[clampSectorNumber(this.sector)];
+    const slots = Math.min(count, Math.max(0, cap - this.activeEnemyIds.size));
+    for (const spec of buildBossEscortSpecs(this.sector, slots)) {
+      const id = this.emitEnemySpawn(loop, spec, formationConfig.entryHeight);
+      this.bossEscortIds.add(id);
     }
-    item.delayCount += formationConfig.flankDelayStepTicks;
-    item.readyTick = this.elapsedTicks + formationConfig.flankDelayStepTicks;
-    return false;
   }
 
-  /** Register an enemy ID and emit its spawn event. */
+  /** Register an enemy ID, emit its spawn event, and return the allocated ID. */
   private emitEnemySpawn(
     loop: EventLoop<Events>,
     entry: EnemySpawnSpec,
     entryY: number,
-  ): void {
+  ): number {
     const enemyId = this.allocateEnemyId();
     this.activeEnemyIds.add(enemyId);
     loop.emit({
@@ -235,7 +215,9 @@ export class WaveDirector {
       hp: entry.hp,
       speedMultiplier: entry.speedMultiplier,
       dropPickup: entry.dropPickup,
+      noUpgradeDrop: entry.noUpgradeDrop,
     });
+    return enemyId;
   }
 
   /** Emit the wave boss once its scheduled spawn tick arrives. */
@@ -265,7 +247,8 @@ export class WaveDirector {
 
   /** Record a unique enemy resolution so duplicate events never double-count. */
   private markResolved(enemyId: number): void {
-    if (this.activeEnemyIds.delete(enemyId)) {
+    const isBossEscort = this.bossEscortIds.delete(enemyId);
+    if (this.activeEnemyIds.delete(enemyId) && !isBossEscort) {
       this.resolvedCount += 1;
     }
   }
@@ -276,6 +259,7 @@ export class WaveDirector {
     this.bossDefeated = true;
     // Surviving escorts retreat without kill points or drops.
     this.activeEnemyIds.clear();
+    this.bossEscortIds.clear();
     this.deferredSpawns.length = 0;
     this.nextSpawnIndex = this.schedule.length;
     this.resolvedCount = this.schedule.length + 1;

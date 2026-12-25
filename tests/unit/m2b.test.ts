@@ -266,6 +266,8 @@ describe("M2b scoring, wave bonuses, and boss checkpoints", () => {
         telegraphTicks: 45,
         shotSpeedPxPerTick: 3.1,
         patterns: ["spread-3"],
+        phase2Action: "sweep",
+        phase3Signature: "split-twin",
         verticalBobAmplitudePx: 0,
       },
     });

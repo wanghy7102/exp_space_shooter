@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { installPlayerShotMultiplier } from "./bossAccel";
 import { startCampaign } from "./navigation";
 
 test.use({ baseURL: "http://127.0.0.1:4174" });
@@ -197,6 +198,7 @@ test("M2a: fights Boss 1 with HP bar & warning, enters Wave 6 upgraded, and sust
 
   await page.clock.install();
   await page.goto("./?wave=5&autostart=1");
+  await installPlayerShotMultiplier(page, 24);
   const status = page.getByTestId("run-status");
   const bossHud = page.getByTestId("boss-hud");
   const bossName = page.getByTestId("boss-name");
@@ -279,6 +281,7 @@ test("M2b: saves Wave 10 checkpoint, continues into Wave 11 with 3 lives, both u
   await page.goto(
     "./?wave=10&weaponLevel=4&lives=3&score=1250&upgrades=1&autostart=1",
   );
+  await installPlayerShotMultiplier(page, 24);
   await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
   await expect(page.getByTestId("lives")).toHaveText("3");
   await expect(page.getByTestId("score")).toHaveText("1250");
@@ -378,6 +381,7 @@ test("M2c: defeating Boss 6 on Wave 30 grants final reward, saves completion, an
 
   for (let attempt = 0; attempt < 3 && !won; attempt++) {
     await page.goto("./?wave=30&weaponLevel=4&upgrades=5&autostart=1");
+    await installPlayerShotMultiplier(page, 30);
     await expect(page.getByTestId("wave-number")).toHaveText("30 / 30");
     await expect(page.getByTestId("boss-name")).toContainText(
       "Eclipse Sovereign",

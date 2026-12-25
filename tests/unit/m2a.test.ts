@@ -219,18 +219,19 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
 
     // Send two lethal hits on the same tick -> strictly one boss defeat and one upgrade.
     const bossId = boss?.id ?? 0;
-    hitBoss(world, boss?.maxHp ?? 10);
+    const lethalDamage = boss?.maxHp ?? 210;
+    hitBoss(world, lethalDamage);
     world.loop.emit({
       type: "collision:playerShotHitEnemy",
       projectileId: 9991,
       enemyId: bossId,
-      damage: 10,
+      damage: lethalDamage,
     });
     world.loop.emit({
       type: "collision:playerShotHitEnemy",
       projectileId: 9992,
       enemyId: bossId,
-      damage: 10,
+      damage: lethalDamage,
     });
     world.stepTicks(1);
 

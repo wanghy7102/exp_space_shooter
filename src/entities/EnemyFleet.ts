@@ -33,6 +33,7 @@ interface EnemyRecord {
   readonly maxHp: number;
   readonly speedMultiplier: number;
   readonly dropPickup?: PickupKind;
+  readonly noUpgradeDrop?: boolean;
   hp: number;
   x: number;
   y: number;
@@ -119,6 +120,7 @@ export class EnemyFleet {
       hp: maxHp,
       speedMultiplier,
       dropPickup: event.dropPickup,
+      noUpgradeDrop: event.noUpgradeDrop,
       ...sideEntry(event),
       ageTicks: 0,
       visibleTicks: 0,
@@ -257,6 +259,7 @@ export class EnemyFleet {
       x: enemy.x,
       y: enemy.y,
       dropPickup: enemy.dropPickup,
+      ...(enemy.noUpgradeDrop ? { noUpgradeDrop: true } : {}),
     });
   }
 
