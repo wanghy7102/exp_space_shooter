@@ -13,9 +13,9 @@ test("M15: verifies late-sector portrait readability, pause freeze, and reduced 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.clock.install();
 
-  await page.goto("./?wave=26&weaponLevel=3&autostart=1");
+  await page.goto("./?wave=66&weaponLevel=3&autostart=1");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
-  await expect(page.getByTestId("wave-number")).toHaveText("26 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("66 / 84");
 
   const fitsPortrait = await page.locator("canvas").evaluate((canvas) => {
     const rect = canvas.getBoundingClientRect();

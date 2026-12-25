@@ -149,7 +149,7 @@ export function createTestWorld(
 /** Step through the boss destruction sequence until automatic life award completes. */
 export function finishBossAftermath(
   world: ReturnType<typeof createTestWorld>,
-  maxTicks = 240,
+  maxTicks = 300,
 ): void {
   world.render();
   for (let i = 0; i < maxTicks && world.snapshot.status === "destroying"; i++) {

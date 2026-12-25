@@ -239,7 +239,7 @@ describe("M2b scoring, wave bonuses, and boss life award order", () => {
   });
 
   it("emits score:bonusesSettled, boss:lifeAwarded, player:livesChanged strictly before wave:start", () => {
-    const world = createTestWorld({ startWave: 5 });
+    const world = createTestWorld({ startWave: 9 });
     const order: string[] = [];
     world.loop.observe((event) => {
       if (
@@ -252,16 +252,8 @@ describe("M2b scoring, wave bonuses, and boss life award order", () => {
       }
     });
 
-    for (let tick = 1; tick <= 220; tick++) {
+    for (let tick = 1; tick <= 600; tick++) {
       world.stepTicks(1);
-      for (const enemy of world.snapshot.enemies) {
-        world.loop.emit({
-          type: "collision:playerShotHitEnemy",
-          projectileId: 100 + tick,
-          enemyId: enemy.id,
-          damage: enemy.hp,
-        });
-      }
       const boss = world.snapshot.boss;
       if (boss && boss.y > 0) {
         world.loop.emit({
@@ -282,6 +274,6 @@ describe("M2b scoring, wave bonuses, and boss life award order", () => {
       "wave:start",
     ]);
     expect(world.snapshot.player?.lives).toBe(4);
-    expect(world.snapshot.wave?.waveNumber).toBe(6);
+    expect(world.snapshot.wave?.waveNumber).toBe(10);
   });
 });

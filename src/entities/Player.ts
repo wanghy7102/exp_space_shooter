@@ -28,6 +28,7 @@ function clamp(value: number, min: number, max: number): number {
  */
 export class Player {
   private stage: Events["boss:aftermath"]["stage"] | undefined;
+  private stagingFrozen = false;
   private x = playerConfig.startX;
   private y = playerConfig.startY;
   private moveX: AxisInput = 0;
@@ -52,10 +53,30 @@ export class Player {
   /** Subscribe to input, campaign progression, simulation phases, damage, and render snapshots. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
+      this.connectProgression(loop),
+      this.connectInput(loop),
+      loop.on("move", () => this.step(loop)),
+      loop.on("collectColliders", () => this.emitCollider(loop)),
+      loop.on("player:hit", ({ source }) => this.applyHit(loop, source)),
+      loop.on("render", () => this.emitSnapshot(loop)),
+    ]);
+  }
+
+  /** Subscribe to boss aftermath, staging freeze, extra lives, waves, and pickups. */
+  private connectProgression(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
       loop.on("boss:aftermath", ({ stage }) => {
         this.stage = stage;
+        this.stagingFrozen = false;
         this.fireHeld = false;
         this.fireQueued = false;
+      }),
+      loop.on("boss:staging", ({ phase }) => {
+        this.stagingFrozen =
+          phase === "empty-sky" ||
+          phase === "rumble" ||
+          phase === "shadow" ||
+          phase === "approach";
       }),
       loop.on("boss:lifeAwarded", () => {
         if (this.lives <= 0) return;
@@ -66,6 +87,17 @@ export class Player {
           awarded: true,
         });
       }),
+      loop.on("wave:start", ({ seamless }) => this.handleWaveStart(seamless)),
+      loop.on("loadout:changed", ({ weaponLevel }) => {
+        this.weaponLevel = weaponLevel;
+      }),
+      loop.on("pickup:collected", ({ kind }) => this.applyPickup(kind)),
+    ]);
+  }
+
+  /** Subscribe to movement, fire, release, and pause control boundaries. */
+  private connectInput(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
       loop.on("input:move", ({ x, y }) => {
         this.moveX = x;
         this.moveY = y;
@@ -79,15 +111,6 @@ export class Player {
         this.fireHeld = false;
       }),
       loop.on("run:pauseChanged", () => this.releaseControls()),
-      loop.on("wave:start", ({ seamless }) => this.handleWaveStart(seamless)),
-      loop.on("loadout:changed", ({ weaponLevel }) => {
-        this.weaponLevel = weaponLevel;
-      }),
-      loop.on("pickup:collected", ({ kind }) => this.applyPickup(kind)),
-      loop.on("move", () => this.step(loop)),
-      loop.on("collectColliders", () => this.emitCollider(loop)),
-      loop.on("player:hit", ({ source }) => this.applyHit(loop, source)),
-      loop.on("render", () => this.emitSnapshot(loop)),
     ]);
   }
 
@@ -100,6 +123,7 @@ export class Player {
   /** Clear aftermath staging while preserving seamless flight steering. */
   private handleWaveStart(seamless?: boolean): void {
     this.stage = undefined;
+    this.stagingFrozen = false;
     if (!seamless) {
       this.releaseControls();
     }
@@ -151,7 +175,7 @@ export class Player {
    * publish player position, and emit straight-up shots on the simulation clock.
    */
   private step(loop: EventLoop<Events>): void {
-    if (!this.stage) this.advanceTimers(loop);
+    if (!this.stage && !this.stagingFrozen) this.advanceTimers(loop);
     const stats = computePlayerStats(this.tempOverchargeTicks > 0);
 
     const scale = this.moveX !== 0 && this.moveY !== 0 ? Math.SQRT1_2 : 1;

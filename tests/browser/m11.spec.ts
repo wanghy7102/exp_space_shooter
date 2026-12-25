@@ -14,9 +14,9 @@ test("loads Sectors 2–6 cleanly with distinct backdrops and accelerates music 
   });
 
   const seenBackgrounds = new Set<string>();
-  for (const wave of [6, 11, 16, 21, 26]) {
+  for (const wave of [10, 21, 34, 49, 66]) {
     await page.goto(`./?wave=${wave}&autostart=1`);
-    await expect(page.getByTestId("wave-number")).toHaveText(`${wave} / 30`);
+    await expect(page.getByTestId("wave-number")).toHaveText(`${wave} / 84`);
     await expect(page.getByTestId("run-status")).toHaveText("playing");
     const bg = await page.evaluate(() => document.body.style.backgroundImage);
     expect(bg).toContain("sector-");
@@ -24,9 +24,9 @@ test("loads Sectors 2–6 cleanly with distinct backdrops and accelerates music 
   }
   expect(seenBackgrounds.size).toBe(5);
 
-  // Verify Sector 3 boss (Wave 15) shifts the soundtrack above cruise speed.
+  // Verify Sector 3 boss (Wave 33) shifts the soundtrack above cruise speed.
   await page.clock.install();
-  await page.goto("./?wave=15&autostart=1&weaponLevel=2");
+  await page.goto("./?wave=33&autostart=1&weaponLevel=2");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 200)),
@@ -36,13 +36,13 @@ test("loads Sectors 2–6 cleanly with distinct backdrops and accelerates music 
   await expect
     .poll(
       async () => {
-        await page.clock.runFor(250);
+        await page.clock.runFor(500);
         return page.getByTestId("boss-hud").isVisible();
       },
-      { intervals: [10], timeout: 10_000 },
+      { intervals: [10], timeout: 15_000 },
     )
     .toBe(true);
-  await page.clock.runFor(1500);
+  await page.clock.runFor(2500);
   const trackRate = await page
     .getByTestId("soundtrack")
     .evaluate((audio: HTMLAudioElement) => audio.playbackRate);
@@ -54,9 +54,9 @@ test("switches backdrop from Sector 2 to Sector 3 automatically after boss defea
   page,
 }) => {
   await page.clock.install();
-  await page.goto("./?wave=10&autostart=1&weaponLevel=4");
+  await page.goto("./?wave=20&autostart=1&weaponLevel=4");
   await installPlayerShotMultiplier(page, 24);
-  await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("20 / 84");
   const initialBg = await page.evaluate(
     () => document.body.style.backgroundImage,
   );
@@ -65,6 +65,7 @@ test("switches backdrop from Sector 2 to Sector 3 automatically after boss defea
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 200)),
   );
+  await page.clock.runFor(7900);
   await page.keyboard.down("Space");
   await expect
     .poll(
@@ -76,19 +77,26 @@ test("switches backdrop from Sector 2 to Sector 3 automatically after boss defea
     )
     .toBe("destroying");
   await page.keyboard.up("Space");
-  await page.clock.runFor(2500);
-  await expect(page.getByTestId("wave-number")).toHaveText("11 / 30");
-  await expect(page.getByTestId("lives")).toHaveText("4");
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(250);
+        return page.getByTestId("wave-number").textContent();
+      },
+      { intervals: [10], timeout: 15_000 },
+    )
+    .toBe("21 / 84");
   const nextBg = await page.evaluate(() => document.body.style.backgroundImage);
   expect(nextBg).toContain("sector-3");
+  await expect(page.getByTestId("life-award")).toBeVisible();
 });
 
 test("warns and activates the Sector 4 armored fuel-barge", async ({
   page,
 }) => {
   await page.clock.install();
-  await page.goto("./?wave=16&autostart=1&weaponLevel=3");
-  await expect(page.getByTestId("wave-number")).toHaveText("16 / 30");
+  await page.goto("./?wave=34&autostart=1&weaponLevel=3");
+  await expect(page.getByTestId("wave-number")).toHaveText("34 / 84");
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 150)),
   );

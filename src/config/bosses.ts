@@ -1,6 +1,7 @@
 import type { BossWaveSpec } from "./campaign";
+import { getSectorBounds } from "./sectorBounds";
 
-/** Shared geometry and cadence constants for M14 boss Phase 2 & 3 patterns. */
+/** Shared geometry and cadence constants for boss Phase 2 & 3 patterns. */
 export const bossPatternConfig = {
   phase2EscortCount: 2,
   phase2EscortCadence: 2,
@@ -30,17 +31,17 @@ export const bossPatternConfig = {
 } as const;
 
 /**
- * Sector boss definitions (Waves 5, 10, 15, 20, 25, 30).
- * Calibrated empirically in M14 with spread-glancing hull armor against M13 loadouts
- * (Boss 1 typical ~33s, Boss 6 typical ~64s; baseline finishable on all 6 bosses).
- * Shield durations (`telegraphTicks`) remain unchanged from M11.
+ * Sector boss definitions keyed from single-source sector bounds
+ * (Waves 9, 20, 33, 48, 65, 84).
+ * Recalibrated for the no-permanent-upgrade arcade loadout (M16/M17) so typical
+ * loadouts land in readable boss arcs while baseline wl=0 stays finishable.
  */
 export const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
-  5: {
+  [getSectorBounds(1).bossWave]: {
     sector: 1,
     name: "Iron Sentinel",
-    maxHp: 210,
-    spawnTick: 90,
+    maxHp: 180,
+    spawnTick: 360,
     patrolSpeedPxPerTick: 1.8,
     attackCooldownTicks: 75,
     telegraphTicks: 45,
@@ -50,11 +51,11 @@ export const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
     phase3Signature: "split-twin",
     verticalBobAmplitudePx: 0,
   },
-  10: {
+  [getSectorBounds(2).bossWave]: {
     sector: 2,
     name: "Twin Striker",
-    maxHp: 480,
-    spawnTick: 95,
+    maxHp: 290,
+    spawnTick: 360,
     patrolSpeedPxPerTick: 2.1,
     attackCooldownTicks: 68,
     telegraphTicks: 42,
@@ -64,11 +65,11 @@ export const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
     phase3Signature: "cross-salvo",
     verticalBobAmplitudePx: 10,
   },
-  15: {
+  [getSectorBounds(3).bossWave]: {
     sector: 3,
     name: "Arc Weaver",
-    maxHp: 660,
-    spawnTick: 95,
+    maxHp: 400,
+    spawnTick: 360,
     patrolSpeedPxPerTick: 2.3,
     attackCooldownTicks: 64,
     telegraphTicks: 40,
@@ -78,11 +79,11 @@ export const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
     phase3Signature: "arc-curtain",
     verticalBobAmplitudePx: 14,
   },
-  20: {
+  [getSectorBounds(4).bossWave]: {
     sector: 4,
     name: "Bastion Cruiser",
-    maxHp: 960,
-    spawnTick: 100,
+    maxHp: 520,
+    spawnTick: 360,
     patrolSpeedPxPerTick: 2.4,
     attackCooldownTicks: 60,
     telegraphTicks: 38,
@@ -92,11 +93,11 @@ export const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
     phase3Signature: "bastion-wall",
     verticalBobAmplitudePx: 16,
   },
-  25: {
+  [getSectorBounds(5).bossWave]: {
     sector: 5,
     name: "Void Harbinger",
-    maxHp: 1280,
-    spawnTick: 100,
+    maxHp: 650,
+    spawnTick: 360,
     patrolSpeedPxPerTick: 2.6,
     attackCooldownTicks: 56,
     telegraphTicks: 36,
@@ -106,11 +107,11 @@ export const sectorBosses: Readonly<Record<number, BossWaveSpec>> = {
     phase3Signature: "rift-pincer",
     verticalBobAmplitudePx: 18,
   },
-  30: {
+  [getSectorBounds(6).bossWave]: {
     sector: 6,
     name: "Eclipse Sovereign",
-    maxHp: 1550,
-    spawnTick: 100,
+    maxHp: 780,
+    spawnTick: 360,
     patrolSpeedPxPerTick: 2.8,
     attackCooldownTicks: 52,
     telegraphTicks: 34,

@@ -1,12 +1,14 @@
 import { expect, it } from "vitest";
+import { aftermath } from "../../src/config/campaign";
+import { bossWaveNumbers } from "../../src/config/sectorBounds";
 import { createTestWorld, finishBossAftermath } from "../helpers/world";
 
-it("freezes combo during boss destruction and awards one extra life automatically", () => {
+it("freezes combo during boss destruction and awards one extra life after the silent beat", () => {
   const w = createTestWorld({
-    startWave: 5,
+    startWave: 9,
     storage: { getItem: () => null, setItem: () => {} },
   });
-  w.stepTicks(180);
+  w.stepTicks(540);
   const boss = w.snapshot.boss;
   if (!boss) throw Error("Missing boss");
   w.loop.emit({
@@ -28,22 +30,23 @@ it("freezes combo during boss destruction and awards one extra life automaticall
   expect(w.snapshot.status).toBe("paused");
   w.loop.emit({ type: "run:togglePause" });
 
-  w.stepTicks(119);
+  const totalTicks = aftermath.burstTicks + aftermath.quietTicks;
+  w.stepTicks(totalTicks - 1);
   expect(w.snapshot.status).toBe("destroying");
   expect(w.snapshot.player?.lives).toBe(3);
 
   w.stepTicks(1);
   expect(w.snapshot.player?.lives).toBe(4);
-  expect(w.snapshot.wave?.waveNumber).toBe(6);
+  expect(w.snapshot.wave?.waveNumber).toBe(10);
   expect(w.snapshot.status).toBe("playing");
   expect(w.snapshot.score?.comboTimerTicks).toBe(combo);
 });
 
-it.each([5, 10, 15, 20, 25, 30])(
+it.each(bossWaveNumbers)(
   "disables the left gun and telegraphs a final fan on boss wave %i",
   (startWave) => {
     const world = createTestWorld({ startWave });
-    world.stepTicks(210);
+    world.stepTicks(560);
     const boss = world.snapshot.boss;
     if (!boss) throw Error("Missing boss");
     expect(boss.stage).toBe(1);
@@ -81,7 +84,7 @@ it.each([5, 10, 15, 20, 25, 30])(
   },
 );
 
-it.each([5, 10, 15, 20, 25, 30])(
+it.each(bossWaveNumbers)(
   "keeps every warning visible under sustained plasma fire on wave %i",
   (startWave) => {
     const w = createTestWorld({

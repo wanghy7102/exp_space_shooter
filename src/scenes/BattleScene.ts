@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { viewport } from "../config";
-import { campaignConfig } from "../config/campaign";
+import { getSectorForWave } from "../config/sectorBounds";
 import { CombatAudio } from "../audio/CombatAudio";
 import { combineUnsubscribes, EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
@@ -112,9 +112,7 @@ export class BattleScene extends Phaser.Scene {
     const start = resolveStartConfig(data?.mode, fixtureSearch());
     const restartWith = createRestart(this.scene);
 
-    const initialSector = Math.ceil(
-      start.startWave / campaignConfig.bossInterval,
-    );
+    const initialSector = getSectorForWave(start.startWave);
     const backdrop = this.addBackdrop(initialSector);
     const disconnect = combineUnsubscribes([
       connectBattleProbe(loop, this.game.canvas),

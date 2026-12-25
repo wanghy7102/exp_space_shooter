@@ -1,6 +1,6 @@
 import type Phaser from "phaser";
 import { playerConfig, viewport, simulationConfig } from "../config";
-import { campaignConfig } from "../config/campaign";
+import { getSectorBounds, isSectorStartWave } from "../config/sectorBounds";
 import { getSectorTheme } from "../config/sectorThemes";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
@@ -116,7 +116,7 @@ function connectHints(
   const seen = new Set<string>();
   let wave = 0;
   const offer = (message: string) => {
-    if (wave > 5 || seen.has(message)) return;
+    if (wave > getSectorBounds(1).bossWave || seen.has(message)) return;
     seen.add(message);
     show(message);
   };
@@ -162,8 +162,7 @@ export function connectFlight(
     }),
     loop.on("wave:start", ({ waveNumber, seamless }) => {
       if (!seamless) frame.life = 0;
-      const isSectorStart =
-        waveNumber > 1 && (waveNumber - 1) % campaignConfig.bossInterval === 0;
+      const isSectorStart = waveNumber > 1 && isSectorStartWave(waveNumber);
       if (isSectorStart) frame.crossing = crossingTicks;
     }),
     loop.on("move", () => {

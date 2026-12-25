@@ -11,7 +11,7 @@ test("M14: renders Boss 2 Phase 2 escorts cleanly, freezes boss telegraph on pau
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.clock.install();
-  await page.goto("./?wave=10&autostart=1&weaponLevel=4&upgrades=2");
+  await page.goto("./?wave=20&autostart=1&weaponLevel=4");
 
   await expect(page.getByTestId("boss-name")).toContainText("Twin Striker", {
     timeout: 8_000,
@@ -126,7 +126,7 @@ test("M14: renders Boss 2 Phase 2 escorts cleanly, freezes boss telegraph on pau
       -1,
   );
   expect(remainingAfterDefeat).toBe(0);
-  await expect(page.getByTestId("wave-number")).toHaveText("10 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("20 / 84");
   await page.clock.resume();
 
   expect(errors).toEqual([]);
@@ -138,12 +138,17 @@ test("M14: renders Boss 6 Eclipse Sovereign in portrait with zero page errors", 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.clock.install();
-  await page.goto("./?wave=30&autostart=1&weaponLevel=4&upgrades=5");
+  await page.goto("./?wave=84&autostart=1&weaponLevel=4");
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 200)),
+  );
+  await page.clock.runFor(6500);
   await expect(page.getByTestId("boss-name")).toContainText(
     "Eclipse Sovereign",
     { timeout: 8_000 },
   );
-  await page.clock.runFor(4000);
+  await page.clock.runFor(2000);
   await expect(page.getByTestId("boss-hud")).toBeVisible();
+  await page.clock.resume();
   expect(errors).toEqual([]);
 });

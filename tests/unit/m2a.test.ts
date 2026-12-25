@@ -175,8 +175,8 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(crossWaveWorld.snapshot.player?.shotDamage).toBe(1);
   });
 
-  it("telegraphs Boss 1 attacks, blocks duplicate lethal hits, awards one extra life into Wave 6, and expires pickups", () => {
-    const world = createTestWorld({ startWave: 5 });
+  it("telegraphs Boss 1 attacks, blocks duplicate lethal hits, awards one extra life into Sector 2, and expires pickups", () => {
+    const world = createTestWorld({ startWave: 9 });
     const bossDefeats: number[] = [];
     const lifeAwards: number[] = [];
     const pickupExpired: string[] = [];
@@ -186,23 +186,15 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     );
     world.loop.on("pickup:expired", ({ kind }) => pickupExpired.push(kind));
 
-    // Step until escort enemies spawn and clear them, let boss enter and telegraph.
+    // Step through 8-second staging until boss enters, telegraphs, and fires.
     let sawTelegraph = false;
     let sawBossShots = false;
     world.loop.on("projectile:spawn", ({ owner }) => {
       if (owner === "enemy") sawBossShots = true;
     });
 
-    for (let tick = 1; tick <= 320; tick++) {
+    for (let tick = 1; tick <= 620; tick++) {
       world.stepTicks(1);
-      for (const enemy of world.snapshot.enemies) {
-        world.loop.emit({
-          type: "collision:playerShotHitEnemy",
-          projectileId: 100 + tick,
-          enemyId: enemy.id,
-          damage: enemy.hp,
-        });
-      }
       if (world.snapshot.boss?.telegraphing) {
         sawTelegraph = true;
       }
@@ -219,7 +211,7 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
 
     // Send two lethal hits on the same tick -> strictly one boss defeat and one life award.
     const bossId = boss?.id ?? 0;
-    const lethalDamage = boss?.maxHp ?? 210;
+    const lethalDamage = boss?.maxHp ?? 180;
     hitBoss(world, lethalDamage);
     world.loop.emit({
       type: "collision:playerShotHitEnemy",
@@ -239,15 +231,15 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(world.snapshot.status).toBe("destroying");
     expect(lifeAwards).toEqual([]);
     finishBossAftermath(world);
-    expect(lifeAwards).toEqual([5]);
+    expect(lifeAwards).toEqual([9]);
     expect(world.snapshot.player?.lives).toBe(4);
     expect(world.snapshot.player?.shotDamage).toBe(1);
 
-    // Advance to wave 6: armored enemies have 2 HP.
+    // Advance to Sector 2 opener (wave 10): armored enemies have 2 HP.
     world.stepTicks(35);
-    expect(world.snapshot.wave?.waveNumber).toBe(6);
-    const wave6Def = getWaveDefinition(6);
-    expect(wave6Def.enemies[0]?.hp).toBe(2);
+    expect(world.snapshot.wave?.waveNumber).toBe(10);
+    const wave10Def = getWaveDefinition(10);
+    expect(wave10Def.enemies[0]?.hp).toBe(2);
     const armored = world.snapshot.enemies[0];
     expect(armored?.hp).toBe(2);
     expect(armored?.maxHp).toBe(2);
@@ -326,15 +318,16 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     stopKb();
   });
 
-  it("schedules waves 1 through 5 with a single boss on wave 5", () => {
-    for (let wave = 1; wave <= 4; wave++) {
+  it("schedules waves 1 through 9 with a single boss on wave 9", () => {
+    for (let wave = 1; wave <= 8; wave++) {
       const def = getWaveDefinition(wave);
       expect(def.boss).toBeNull();
       expect(def.enemies.length).toBeGreaterThanOrEqual(6);
     }
-    const wave5 = getWaveDefinition(5);
-    expect(wave5.boss).not.toBeNull();
-    expect(wave5.boss?.name).toBe("Iron Sentinel");
+    const wave9 = getWaveDefinition(9);
+    expect(wave9.boss).not.toBeNull();
+    expect(wave9.boss?.name).toBe("Iron Sentinel");
+    expect(wave9.enemies).toEqual([]);
     expect(new EventLoop<Events>()).toBeDefined();
   });
 

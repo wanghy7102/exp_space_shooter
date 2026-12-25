@@ -37,17 +37,17 @@ function makeStorage(initial?: Record<string, string>) {
 
 describe("M16 uncapped boss lives, ignored legacy saves, and local high scores", () => {
   it("awards exactly one extra life per boss even on duplicate wave:cleared events and allows >3 lives", () => {
-    const world = createTestWorld({ startWave: 5, initialLives: 3 });
+    const world = createTestWorld({ startWave: 9, initialLives: 3 });
     const awards: number[] = [];
     world.loop.on("boss:lifeAwarded", ({ waveNumber }) =>
       awards.push(waveNumber),
     );
-    world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
-    world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
+    world.loop.emit({ type: "wave:cleared", waveNumber: 9, isBossWave: true });
+    world.loop.emit({ type: "wave:cleared", waveNumber: 9, isBossWave: true });
     finishBossAftermath(world);
-    expect(awards).toEqual([5]);
+    expect(awards).toEqual([9]);
     expect(world.snapshot.player?.lives).toBe(4);
-    expect(world.snapshot.wave?.waveNumber).toBe(6);
+    expect(world.snapshot.wave?.waveNumber).toBe(10);
 
     // Losing a life after winning bosses leaves 3 lives and keeps the run active.
     world.loop.emit({ type: "player:hit", source: "enemy" });
@@ -56,15 +56,15 @@ describe("M16 uncapped boss lives, ignored legacy saves, and local high scores",
   });
 
   it("cancels a pending boss extra life if the player dies before aftermath completes", () => {
-    const world = createTestWorld({ startWave: 5, initialLives: 1 });
+    const world = createTestWorld({ startWave: 9, initialLives: 1 });
     const awards: number[] = [];
     world.loop.on("boss:lifeAwarded", ({ waveNumber }) =>
       awards.push(waveNumber),
     );
-    world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
+    world.loop.emit({ type: "wave:cleared", waveNumber: 9, isBossWave: true });
     world.stepTicks(10);
     world.loop.emit({ type: "player:hit", source: "enemy" });
-    world.stepTicks(200);
+    world.stepTicks(300);
     expect(world.snapshot.status).toBe("game-over");
     expect(awards).toEqual([]);
   });

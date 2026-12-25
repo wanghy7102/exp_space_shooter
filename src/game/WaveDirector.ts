@@ -18,7 +18,12 @@ import {
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
-import type { Events } from "../events/types";
+import type {
+  BossStagingPhase,
+  BossStagingSnapshot,
+  Events,
+} from "../events/types";
+import { bossStagingTiming, resolveBossStaging } from "../utils/bossStaging";
 import { isLowerFlank } from "../utils/flightPaths";
 import {
   approveFlankEntry,
@@ -32,7 +37,7 @@ export interface WaveDirectorOptions {
 }
 
 /**
- * Spawn scheduled enemies and bosses for the current campaign wave and emit
+ * Spawn scheduled enemies and staged bosses for the 84-wave campaign and emit
  * `wave:cleared` strictly once after all spawns and boss objectives resolve.
  */
 export class WaveDirector {
@@ -43,6 +48,10 @@ export class WaveDirector {
   private bossSpawned = false;
   private bossDefeated = false;
   private elapsedTicks = 0;
+  private stagingTicks = 0;
+  private stagingPhase: BossStagingPhase | undefined;
+  private stagingProgress = 0;
+  private activePickups = 0;
   private nextSpawnIndex = 0;
   private nextEnemyId = 1;
   private playerX: number = playerConfig.startX;
@@ -75,16 +84,32 @@ export class WaveDirector {
     this.loadWave(options?.startWave ?? 1);
   }
 
-  /** Subscribe to wave transitions, player tracking, spawn, resolution, and render phases. */
+  /** Subscribe to wave transitions, pickup tracking, player tracking, spawn, and render phases. */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("wave:start", ({ waveNumber }) => this.loadWave(waveNumber)),
+      loop.on("wave:start", ({ waveNumber }) => {
+        this.loadWave(waveNumber);
+        if (this.bossSpec) this.beginBossStaging(loop);
+      }),
+      loop.on("pickup:spawn", () => {
+        this.activePickups += 1;
+      }),
+      loop.on("pickup:collected", () => {
+        this.activePickups = Math.max(0, this.activePickups - 1);
+      }),
+      loop.on("pickup:missed", () => {
+        this.activePickups = Math.max(0, this.activePickups - 1);
+      }),
+      loop.on("boss:aftermath", () => {
+        this.activePickups = 0;
+      }),
       loop.on("player:position", ({ x, y }) => {
         this.playerX = x;
         this.playerY = y;
       }),
       loop.on("spawn", () => this.spawnDue(loop)),
-      loop.on("enemy:killed", ({ enemyId, isBoss }) => {
+      loop.on("enemy:killed", ({ enemyId, isBoss, dropPickup }) => {
+        if (dropPickup) this.activePickups += 1;
         if (!isBoss) this.markResolved(enemyId);
       }),
       loop.on("enemy:escaped", ({ enemyId }) => this.markResolved(enemyId)),
@@ -93,7 +118,7 @@ export class WaveDirector {
       ),
       loop.on("boss:defeated", () => this.markBossDefeated()),
       loop.on("evaluateOutcome", () => this.checkWaveClear(loop)),
-      loop.on("render", () => this.emitSnapshot(loop)),
+      loop.on("render", () => this.emitSnapshots(loop)),
     ]);
   }
 
@@ -111,6 +136,9 @@ export class WaveDirector {
     this.bossSpawned = false;
     this.bossDefeated = false;
     this.elapsedTicks = 0;
+    this.stagingTicks = 0;
+    this.stagingPhase = wave.boss ? "clearing-drops" : undefined;
+    this.stagingProgress = 0;
     this.nextSpawnIndex = 0;
     this.deferredSpawns.length = 0;
     this.activeEnemyIds.clear();
@@ -119,28 +147,81 @@ export class WaveDirector {
     this.waveCleared = false;
   }
 
-  /** Warn alongside the first squadron arrival, once per encounter. */
+  /** Notify listeners immediately when a boss wave begins its clearing-drops stage. */
+  private beginBossStaging(loop: EventLoop<Events>): void {
+    const phase = this.activePickups > 0 ? "clearing-drops" : "empty-sky";
+    this.stagingPhase = phase;
+    this.stagingProgress = 0;
+    loop.emit({
+      type: "boss:staging",
+      phase,
+      sector: this.sector,
+      progress: 0,
+    });
+  }
+
+  /** Warn alongside the first squadron arrival, varying lane position after early waves. */
   private warnOfDebris(loop: EventLoop<Events>): void {
-    // Only scheduled squadrons introduce debris. Leave the tutorial and bosses clear.
     const lead = this.schedule[0];
-    if (lead?.path && this.elapsedTicks === lead.tick) {
-      loop.emit({
-        type: "satellite:incoming",
-        kind: getSectorTheme(this.sector).hazard,
-        x:
-          viewport.width / 2 +
-          (this.waveNumber % 2 === 0 ? -1 : 1) * satelliteConfig.laneOffset,
-      });
-    }
+    if (!lead?.path || this.elapsedTicks !== lead.tick) return;
+    const laneShift =
+      this.waveNumber <= 2
+        ? 0
+        : ((this.waveNumber % satelliteConfig.laneShiftStride) - 1) *
+          satelliteConfig.laneShiftPx;
+    const baseOffset =
+      (this.waveNumber % 2 === 0 ? -1 : 1) * satelliteConfig.laneOffset;
+    loop.emit({
+      type: "satellite:incoming",
+      kind: getSectorTheme(this.sector).hazard,
+      x: viewport.width / 2 + baseOffset + laneShift,
+    });
   }
 
   /** Advance the wave tick counter (1-indexed on first spawn) and emit due spawns. */
   private spawnDue(loop: EventLoop<Events>): void {
     this.elapsedTicks += 1;
+    if (this.bossSpec && !this.bossDefeated) {
+      this.advanceBossStaging(loop);
+    }
     this.warnOfDebris(loop);
     this.enqueueDueEntries();
     this.flushDeferredSpawns(loop);
-    this.spawnDueBoss(loop);
+  }
+
+  /** Progress boss wave staging from clearing drops through approach and into combat. */
+  private advanceBossStaging(loop: EventLoop<Events>): void {
+    if (this.stagingPhase === "clearing-drops") {
+      if (this.activePickups > 0) return;
+      this.stagingTicks = 0;
+    }
+    const { phase, progress } = resolveBossStaging(this.stagingTicks);
+    const phaseChanged = phase !== this.stagingPhase;
+    this.stagingPhase = phase;
+    this.stagingProgress = progress;
+    if (
+      phaseChanged ||
+      phase === "shadow" ||
+      phase === "approach" ||
+      phase === "rumble"
+    ) {
+      loop.emit({
+        type: "boss:staging",
+        phase,
+        sector: this.sector,
+        progress,
+      });
+    }
+    if (
+      !this.bossSpawned &&
+      this.stagingTicks >=
+        bossStagingTiming.totalTicks - bossStagingTiming.approachTicks
+    ) {
+      this.spawnDueBoss(loop);
+    }
+    if (this.stagingTicks < bossStagingTiming.totalTicks) {
+      this.stagingTicks += 1;
+    }
   }
 
   /** Move all schedule entries due on this tick into the capped/safety-checked queue. */
@@ -220,15 +301,9 @@ export class WaveDirector {
     return enemyId;
   }
 
-  /** Emit the wave boss once its scheduled spawn tick arrives. */
+  /** Emit the wave boss once the shadow phase finishes and approach begins. */
   private spawnDueBoss(loop: EventLoop<Events>): void {
-    if (
-      !this.bossSpec ||
-      this.bossSpawned ||
-      this.bossSpec.spawnTick > this.elapsedTicks
-    ) {
-      return;
-    }
+    if (!this.bossSpec || this.bossSpawned) return;
     this.bossSpawned = true;
     loop.emit({
       type: "boss:spawn",
@@ -257,7 +332,7 @@ export class WaveDirector {
   private markBossDefeated(): void {
     if (!this.bossSpec || this.bossDefeated) return;
     this.bossDefeated = true;
-    // Surviving escorts retreat without kill points or drops.
+    this.stagingPhase = undefined;
     this.activeEnemyIds.clear();
     this.bossEscortIds.clear();
     this.deferredSpawns.length = 0;
@@ -280,8 +355,8 @@ export class WaveDirector {
     });
   }
 
-  /** Publish current wave progress metadata for HUD rendering. */
-  private emitSnapshot(loop: EventLoop<Events>): void {
+  /** Publish current wave and boss staging metadata for rendering and HUD sync. */
+  private emitSnapshots(loop: EventLoop<Events>): void {
     const totalEnemies = this.schedule.length + (this.bossSpec ? 1 : 0);
     loop.emit({
       type: "render:wave",
@@ -294,5 +369,14 @@ export class WaveDirector {
         remainingEnemies: Math.max(0, totalEnemies - this.resolvedCount),
       },
     });
+    const staging: BossStagingSnapshot | undefined =
+      this.stagingPhase && this.stagingPhase !== "combat"
+        ? {
+            phase: this.stagingPhase,
+            sector: this.sector,
+            progress: this.stagingProgress,
+          }
+        : undefined;
+    loop.emit({ type: "render:bossStaging", staging });
   }
 }

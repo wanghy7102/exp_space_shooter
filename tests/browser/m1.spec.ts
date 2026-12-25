@@ -220,7 +220,7 @@ async function dodgeAndClearWave(
   // The first gunner spawns at x=240. Start shooting before it enters.
   await page.clock.runFor(1750);
   for (let tap = 0; tap < 7; tap++) {
-    if ((await waveNumber.textContent()) !== "1 / 30") return;
+    if ((await waveNumber.textContent()) !== "1 / 84") return;
     await page.keyboard.press("Space");
     await page.clock.runFor(220);
   }
@@ -230,7 +230,7 @@ async function dodgeAndClearWave(
   await page.clock.runFor(500);
   await page.keyboard.up("ArrowLeft");
   for (let tap = 0; tap < 10; tap++) {
-    if ((await waveNumber.textContent()) !== "1 / 30") return;
+    if ((await waveNumber.textContent()) !== "1 / 84") return;
     await page.keyboard.press("Space");
     await page.clock.runFor(200);
   }
@@ -255,7 +255,7 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     await expect(status).toHaveText("playing");
-    await expect(waveNumber).toHaveText("1 / 30");
+    await expect(waveNumber).toHaveText("1 / 84");
     await expect(lives).toHaveText("3");
     await expect(remaining).toHaveText("6");
     await expect(overlay).toBeHidden();
@@ -271,7 +271,7 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await dodgeAndClearWave(page, waveNumber);
     await page.clock.resume();
 
-    await expect(waveNumber).toHaveText("2 / 30", { timeout: 6_000 });
+    await expect(waveNumber).toHaveText("2 / 84", { timeout: 6_000 });
     await expect(status).toHaveText("playing");
     await expect(overlay).toBeHidden();
     await expect(waveBanner).toHaveCount(0);
@@ -285,7 +285,7 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await expect(status).toHaveText("title");
     await startCampaign(page);
     await expect(status).toHaveText("playing");
-    await expect(waveNumber).toHaveText("1 / 30");
+    await expect(waveNumber).toHaveText("1 / 84");
     await expect(lives).toHaveText("3");
     await expect(remaining).toHaveText("6");
     await expect.poll(() => readPlayerBounds(page)).not.toBeNull();

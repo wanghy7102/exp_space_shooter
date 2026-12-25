@@ -245,7 +245,7 @@ describe("M13 scarcer upgrades and recovery", () => {
 
     // Verify automatic boss extra life carries current cannon stage forward.
     collectPickup(world, "weapon");
-    world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
+    world.loop.emit({ type: "wave:cleared", waveNumber: 9, isBossWave: true });
     finishBossAftermath(world);
     expect(world.render().player?.lives).toBe(4);
     expect(world.render().player?.weaponLevel).toBe(1);

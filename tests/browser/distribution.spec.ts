@@ -351,7 +351,7 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
 
     // Also verify all fixture query parameters stay disabled in the packaged build.
     await page.goto(
-      `${prefixedServer.origin}${mountPrefix}?wave=30&lives=1&score=1250&autostart=1`,
+      `${prefixedServer.origin}${mountPrefix}?wave=84&lives=1&score=1250&autostart=1`,
     );
     await Promise.all([
       scriptLoaded,
@@ -360,7 +360,7 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
       ...shipsLoaded,
     ]);
     await expect(page.getByTestId("run-status")).toHaveText("title");
-    await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+    await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
     await expect(page.getByTestId("lives")).toHaveText("3");
     await expect(page.getByTestId("score")).toHaveText("0");
 
@@ -391,7 +391,7 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
 
     await page.reload();
     await expect(page.getByTestId("run-status")).toHaveText("title");
-    await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+    await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
     expect(
       await page.evaluate((key) => localStorage.getItem(key), highScoreKey),
     ).toBe("7500");

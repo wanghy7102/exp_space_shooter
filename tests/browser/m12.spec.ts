@@ -16,8 +16,8 @@ test("renders overlapping Sector 5–6 formations cleanly in portrait without si
   });
 
   await page.clock.install();
-  await page.goto("./?wave=26&autostart=1&weaponLevel=3");
-  await expect(page.getByTestId("wave-number")).toHaveText("26 / 30");
+  await page.goto("./?wave=66&autostart=1&weaponLevel=3");
+  await expect(page.getByTestId("wave-number")).toHaveText("66 / 84");
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 200)),
   );

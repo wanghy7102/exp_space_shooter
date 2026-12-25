@@ -175,24 +175,30 @@ test("M2a/M16: fights Boss 1 with HP bar & warning, awards extra life into Wave 
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.clock.install();
-  await page.goto("./?wave=5&autostart=1");
+  await page.goto("./?wave=9&autostart=1");
   await installPlayerShotMultiplier(page, 24);
   const status = page.getByTestId("run-status");
   const bossHud = page.getByTestId("boss-hud");
   const bossName = page.getByTestId("boss-name");
   const bossWarning = page.getByTestId("boss-warning");
 
-  await expect(page.getByTestId("wave-number")).toHaveText("5 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("9 / 84");
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 200)),
+  );
+  await page.clock.runFor(6200);
   await expect(bossHud).toBeVisible({ timeout: 8_000 });
   await expect(bossName).toContainText("Iron Sentinel");
+  await page.clock.runFor(2000);
   await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
   await expect(bossWarning).toBeVisible({ timeout: 8_000 });
+  await page.clock.resume();
 
   await fightBossWithKeyboard(page, status, "destroying", 240);
   await expect(status).toHaveText("destroying");
   await expect(page.getByTestId("soundtrack")).toHaveJSProperty("paused", true);
-  await page.clock.runFor(2500);
-  await expect(page.getByTestId("wave-number")).toHaveText("6 / 30");
+  await page.clock.runFor(4000);
+  await expect(page.getByTestId("wave-number")).toHaveText("10 / 84");
   await expect(page.getByTestId("lives")).toHaveText("4");
   await expect(status).toHaveText("playing");
   await expect(page.getByTestId("soundtrack")).toHaveJSProperty(
@@ -258,17 +264,23 @@ test("M2c/M16: defeating Boss 6 awards final extra life, saves local high score,
   let won = false;
 
   for (let attempt = 0; attempt < 3 && !won; attempt++) {
-    await page.goto("./?wave=30&weaponLevel=4&autostart=1");
+    await page.goto("./?wave=84&weaponLevel=4&autostart=1");
     await installPlayerShotMultiplier(page, 60);
-    await expect(page.getByTestId("wave-number")).toHaveText("30 / 30");
+    await expect(page.getByTestId("wave-number")).toHaveText("84 / 84");
+    await page.clock.pauseAt(
+      new Date(await page.evaluate(() => Date.now() + 200)),
+    );
+    await page.clock.runFor(6200);
     await expect(page.getByTestId("boss-name")).toContainText(
       "Eclipse Sovereign",
       { timeout: 8_000 },
     );
+    await page.clock.runFor(2000);
     await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
+    await page.clock.resume();
     await fightBossWithKeyboard(page, status, "victory", 360);
     if ((await status.textContent()) === "destroying") {
-      await page.clock.runFor(2500);
+      await page.clock.runFor(4000);
     }
     won = (await status.textContent()) === "victory";
   }
@@ -290,7 +302,7 @@ test("M2c/M16: defeating Boss 6 awards final extra life, saves local high score,
   expect(savedBest).toBeGreaterThan(0);
 
   await page.goto("./");
-  await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
   await expect(page.getByTestId("run-status")).toHaveText("title");
   expect(errors).toEqual([]);
 });

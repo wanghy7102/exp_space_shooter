@@ -41,7 +41,7 @@ test("M16: shows zero focusable controls on Game Over, ignores held/other keys, 
   await page.keyboard.up("Enter");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
-  await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
   await expect(page.getByTestId("lives")).toHaveText("3");
   await expect(page.getByTestId("score")).toHaveText("0");
 

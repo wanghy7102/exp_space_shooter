@@ -34,6 +34,11 @@ export class Satellite {
       loop.on("boss:aftermath", () => {
         this.current = undefined;
       }),
+      loop.on("boss:staging", ({ phase }) => {
+        if (phase === "clearing-drops" || phase === "empty-sky") {
+          this.current = undefined;
+        }
+      }),
       loop.on("wave:start", () => {
         this.current = undefined;
       }),

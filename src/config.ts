@@ -37,6 +37,8 @@ export const formationConfig = {
 export const satelliteConfig = {
   warningTicks: simulationConfig.ticksPerSecond,
   laneOffset: formationConfig.laneSpacing / 2,
+  laneShiftStride: 3,
+  laneShiftPx: 44,
   entryY: 138,
   speedPxPerTick: 2.25,
   halfWidth: 23,

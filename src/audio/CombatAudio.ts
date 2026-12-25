@@ -22,23 +22,27 @@ const cues = {
   },
   warning: { from: 62, to: 94, seconds: 0.65, level: 0.18, wave: "sawtooth" },
   pickup: { from: 440, to: 880, seconds: 0.22, level: 0.075, wave: "sine" },
+  rumble: { from: 54, to: 38, seconds: 1.8, level: 0.11, wave: "sawtooth" },
 } as const;
 
-/** Drive combat cues from simulation events and own the scene's audio context. */
+/** Drive combat cues and dedicated boss audio from simulation events. */
 export class CombatAudio {
   private output?: GainNode;
   private context?: AudioContext;
   private activated = sessionActivated;
   private readonly soundtrack = new Soundtrack();
+  private readonly activeNodes = new Set<AudioScheduledSourceNode>();
+  private readonly finalBlastsPlayed = new Set<number>();
   private playing = false;
+  private destroying = false;
   private paused = false;
   private muted = false;
+  private rumblePlayedForWave = false;
 
   /** Bind user activation, mute, visibility and combat events for one scene. */
   connect(loop: EventLoop<Events>, button: HTMLButtonElement): Unsubscribe {
     this.muted = sessionMuted ?? readStoredMute();
     this.updateButton(button);
-
     const activate = (event: Event) => {
       if (event.target === button) return;
       this.activate();
@@ -69,33 +73,95 @@ export class CombatAudio {
         window.removeEventListener("pointerdown", activate, true);
         document.removeEventListener("visibilitychange", sync);
         button.removeEventListener("click", toggle);
+        this.disposeNodes();
         this.soundtrack.dispose();
         void this.context?.close().catch(() => undefined);
       },
     ]);
   }
 
-  /** Subscribe only to committed combat outcomes that should play a cue. */
+  /** Subscribe only to committed combat outcomes and boss staging/destruction beats. */
   private connectCues(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
-      loop.on("render:run", ({ status }) => {
-        const playing = status === "playing";
-        const paused = status === "paused";
-        if (playing === this.playing && paused === this.paused) return;
-        this.playing = playing;
-        this.paused = paused;
-        this.syncPlayback();
-      }),
+      this.connectLifecycleCues(loop),
       loop.on("projectile:spawn", ({ owner, secondary }) => {
         if (owner === "player" && !secondary) this.playCue("fire");
       }),
       loop.on("player:damaged", () => this.playCue("hit")),
       loop.on("player:shieldAbsorbed", () => this.playCue("pickup")),
       loop.on("satellite:destroyed", () => this.playCue("explosion")),
-      loop.on("enemy:killed", () => this.playCue("explosion")),
+      loop.on("enemy:killed", ({ isBoss }) => {
+        if (!isBoss) this.playCue("explosion");
+      }),
       loop.on("boss:spawn", () => this.playCue("warning")),
       loop.on("pickup:collected", () => this.playCue("pickup")),
     ]);
+  }
+
+  /** Subscribe to run-status, wave reset, and boss staging/destruction audio events. */
+  private connectLifecycleCues(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
+      loop.on("render:run", ({ status }) => {
+        const playing = status === "playing";
+        const destroying = status === "destroying";
+        const paused = status === "paused";
+        if (
+          playing === this.playing &&
+          destroying === this.destroying &&
+          paused === this.paused
+        ) {
+          return;
+        }
+        this.playing = playing;
+        this.destroying = destroying;
+        this.paused = paused;
+        this.syncPlayback();
+      }),
+      loop.on("wave:start", () => {
+        this.rumblePlayedForWave = false;
+      }),
+      loop.on("boss:staging", ({ phase }) => {
+        if (phase === "rumble" && !this.rumblePlayedForWave) {
+          this.rumblePlayedForWave = true;
+          this.playCue("rumble");
+        }
+      }),
+      loop.on("boss:destructionBeat", ({ bossId, kind, sector }) => {
+        this.playBossDestructionCue(bossId, kind, sector);
+      }),
+    ]);
+  }
+
+  /** Play sector-distinct component explosions and strictly one final blast per boss kill. */
+  private playBossDestructionCue(
+    bossId: number,
+    kind: "impact" | "final-blast",
+    sector: number,
+  ): void {
+    if (kind === "impact") {
+      const pitchShift = 1 + (sector - 1) * 0.08;
+      this.playTone("sawtooth", 145 * pitchShift, 34, 0.24, 0.16);
+      return;
+    }
+    if (this.finalBlastsPlayed.has(bossId)) return;
+    this.finalBlastsPlayed.add(bossId);
+    // Deep final blast paired with a decaying low rumble tail.
+    this.playTone("triangle", 112 + sector * 4, 22, 0.9, 0.24);
+    this.playTone("sawtooth", 64, 24, 1.05, 0.14);
+  }
+
+  /** Stop and disconnect every active scheduled source node on restart/disposal. */
+  private disposeNodes(): void {
+    for (const node of this.activeNodes) {
+      try {
+        node.stop();
+      } catch {
+        // Already stopped.
+      }
+      node.disconnect();
+    }
+    this.activeNodes.clear();
+    this.finalBlastsPlayed.clear();
   }
 
   /** Unlock sound after trusted browser input, allowing later input to retry playback. */
@@ -105,11 +171,23 @@ export class CombatAudio {
     this.syncPlayback();
   }
 
-  /** Unlock the context on input and mute immediately during visibility changes. */
+  /** Synchronize AudioContext state with paused and audible flags. */
+  private syncContextState(audible: boolean): void {
+    const context = this.context;
+    if (!context) return;
+    if (this.paused && context.state === "running") {
+      void context.suspend().catch(() => undefined);
+    } else if (audible && !this.paused && context.state === "suspended") {
+      void context.resume().catch(() => undefined);
+    }
+  }
+
+  /** Unlock, mute, pause/suspend, and silence the soundtrack during destruction. */
   private syncPlayback(): void {
     const audible = this.activated && !this.muted && !document.hidden;
     if (audible) this.unlockContext();
     if (this.output) this.output.gain.value = audible && !this.paused ? 1 : 0;
+    this.syncContextState(audible);
     this.soundtrack.setPlaying(audible && this.playing);
   }
 
@@ -121,8 +199,9 @@ export class CombatAudio {
         this.output = this.context.createGain();
         this.output.connect(this.context.destination);
       }
-      if (this.context.state === "suspended")
+      if (!this.paused && this.context.state === "suspended") {
         void this.context.resume().catch(() => undefined);
+      }
     } catch {
       // Browsers without Web Audio can still run the campaign.
     }
@@ -133,27 +212,47 @@ export class CombatAudio {
     button.textContent = this.muted ? "Unmute audio" : "Mute audio";
   }
 
-  /** Play an independent short oscillator envelope without buffering other cues. */
+  /** Play a predefined short oscillator envelope. */
   private playCue(name: keyof typeof cues): void {
+    const cue = cues[name];
+    this.playTone(cue.wave, cue.from, cue.to, cue.seconds, cue.level);
+  }
+
+  /** Play and track one oscillator envelope so pause and restart never leave tails. */
+  private playTone(
+    wave: OscillatorType,
+    fromHz: number,
+    toHz: number,
+    seconds: number,
+    level: number,
+  ): void {
     const context = this.context;
     const output = this.output;
-    if (!context || !output || this.muted || document.hidden || !this.playing)
+    if (
+      !context ||
+      !output ||
+      this.muted ||
+      this.paused ||
+      document.hidden ||
+      (!this.playing && !this.destroying)
+    ) {
       return;
-    const cue = cues[name];
+    }
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     const start = context.currentTime;
-    const end = start + cue.seconds;
-
-    oscillator.type = cue.wave;
-    oscillator.frequency.setValueAtTime(cue.from, start);
-    oscillator.frequency.exponentialRampToValueAtTime(cue.to, end);
+    const end = start + seconds;
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(fromHz, start);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, toHz), end);
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.exponentialRampToValueAtTime(cue.level, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.001, end);
     oscillator.connect(gain);
     gain.connect(output);
+    this.activeNodes.add(oscillator);
     oscillator.onended = () => {
+      this.activeNodes.delete(oscillator);
       oscillator.disconnect();
       gain.disconnect();
     };
