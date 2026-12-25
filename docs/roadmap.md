@@ -1,6 +1,6 @@
 # Space Shooter development plan
 
-**Next playable goal** — [M8 formation tactics](https://github.com/wanghy7102/exp_space_shooter/issues/12) builds on merged M7 at `e625031`. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
+**Next playable goal** — M12–M15 are delivered on `main` (see [combat difficulty spec](../specs/011-combat-difficulty.md) and [M15 balance review](balance-review-m15.md)); **M16** remains reserved for the former M12 pending its original description. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
 
 ## Scope and status
 
@@ -136,12 +136,12 @@ These are starting proposals for review. They do not change approved mechanics.
 4. Apply multi-sector [adaptive music](../specs/003-audio.md#m11-multi-sector-mix) across waves 1–30, fix boss wreck sector lookup, key `rewardModules` with complete upgrade names, and unify domain wiring via `connectDomainWorld`.
 5. Verify in unit tests, Chromium across sectors, and extracted-ZIP distribution smoke tests.
 
-## Proposed sequence after M11
+## Combat difficulty milestones (M12–M15 delivered)
 
-See [combat difficulty proposals](../specs/011-combat-difficulty.md) for behavior, tuning targets and acceptance checks.
+See [combat difficulty proposals](../specs/011-combat-difficulty.md) and [M15 balance review](balance-review-m15.md) for behavior, calibrated tuning, and measured results.
 
-1. M12 — Flanking attacks and overlapping formations.
-2. M13 — Scarcer upgrades and recovery.
-3. M14 — Boss endurance and attack patterns.
-4. M15 — Campaign balance review.
+1. M12 — Flanking attacks and overlapping formations (PR #25, `ce90125`).
+2. M13 — Scarcer upgrades and recovery (PR #27, `8a495aa`).
+3. M14 — Boss endurance and attack patterns (PR #29, `7cd9ab8`).
+4. M15 — Campaign balance review (current PR).
 5. M16 — Reserved for the former M12 pending its original description.

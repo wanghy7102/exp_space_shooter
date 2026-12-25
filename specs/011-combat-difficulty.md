@@ -42,6 +42,8 @@ Start at twice M11 hull health. Tune each boss independently against the M13 loa
 2. Pair aimed wing fire with a telegraphed sweep or a small escort flight. Destroying a wing permanently removes its attacks. Escorts share the enemy cap and cannot be farmed for upgrades.
 3. Alternate the final fan with a sector-specific attack. Leave a visible dodge route and a vulnerable interval after every volley. Keep shield durations unchanged during initial tuning.
 
+**Calibrated M14 baseline.** Outer angled cannon fan rays (`weaponLevel >= 2`) deal `1` glancing hull damage on boss main armor (full raw damage to wing cannons, regular enemies, and escorts; parallel twin rails, center primary rays, missiles, and blasts remain unattenuated). Calibrated hull HP: `210` (W5, ~33 s typical), `480` (W10, ~35 s), `660` (W15, ~44 s), `960` (W20, ~46 s), `1280` (W25, ~58 s after widening `rift-pincer` offset from `0.18` to `0.28`), and `1550` (W30, ~64 s). Shield durations (`telegraphTicks`) remain unchanged at `45, 42, 40, 38, 36, 34`.
+
 **Acceptance.** Fight all six bosses with baseline, typical and maximum weapons. Record duration, damage taken and phases seen. Verify every phase remains visible, disabling a gun changes the next volley, and baseline weapons can finish each fight. Preserve fatal-hit priority, projectile and escort cleanup, quiet time, single reward collection and final victory.
 
 ## M15 — Campaign balance review
@@ -49,6 +51,8 @@ Start at twice M11 hull health. Tune each boss independently against the M13 loa
 Run the full campaign from a new game and from each prior checkpoint. Include a run with an early life loss and one focused on collecting every upgrade. Use unaccelerated combat for difficulty measurements. Record deaths by cause, pickup frequency, peak enemy counts and boss times per sector.
 
 Keep the opening approachable. Require active dodging by sector two, deliberate positioning in the middle sectors and coordinated movement through overlapping attacks in the final sectors. Alternate intense encounters with short gaps. Review unavoidable hits, sustained safe camping and prolonged shield waits before increasing speed or health further.
+
+**Review record.** See [balance-review-m15.md](../docs/balance-review-m15.md) for the complete unaccelerated measurement tables across all four runs, checkpoint recovery checks, corner-camping tests, Chromium verification, and follow-up tuning observations (notably the Sector 5–6 boss weapon-loss cliff).
 
 **Acceptance.** Verify each sector remains recoverable after losing weapons. Check visual readability, pause, reduced motion and checkpoint continuity in Chromium. Record playtester feedback and agreed tuning in the owning specs before proceeding.
 
