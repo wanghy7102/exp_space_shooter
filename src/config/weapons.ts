@@ -61,6 +61,8 @@ function cannonPattern(origin: Shot, level: number): Shot[] {
           ...origin,
           vx: Math.sin(angle) * -origin.vy,
           vy: Math.cos(angle) * origin.vy,
+          // Only angled outer fan rays glance off boss main armor; parallel twin rails stay symmetric.
+          spreadRay: true,
         });
       }
     }

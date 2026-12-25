@@ -90,12 +90,21 @@ it.each([5, 10, 15, 20, 25, 30])(
   (startWave) => {
     const w = createTestWorld({
       startWave,
+      initialLives: 99,
       initialWeaponLevel: 4,
       initialUpgrades: ["plasma-core-1", "plasma-core-2", "plasma-core-3"],
     });
+    // Keep the stationary test pilot armed so sustained plasma fire tests all 3 boss stages.
+    w.loop.on("player:damaged", () => {
+      w.loop.emit({
+        type: "loadout:changed",
+        weaponLevel: 4,
+        upgrades: ["plasma-core-1", "plasma-core-2", "plasma-core-3"],
+      });
+    });
     const warnings = new Set<number>();
     w.loop.emit({ type: "input:fire" });
-    for (let tick = 0; tick < 900 && w.snapshot.status === "playing"; tick++) {
+    for (let tick = 0; tick < 8000 && w.snapshot.status === "playing"; tick++) {
       w.stepTicks(1);
       const boss = w.snapshot.boss;
       if (boss?.telegraphing && boss.shielded) warnings.add(boss.stage);

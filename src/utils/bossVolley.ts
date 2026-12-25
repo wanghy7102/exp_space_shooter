@@ -1,8 +1,19 @@
 import { projectileConfig } from "../config";
-import { bossConfig, type BossAttackPattern } from "../config/campaign";
+import { bossPatternConfig } from "../config/bosses";
+import {
+  bossConfig,
+  type BossAttackPattern,
+  type BossWaveSpec,
+} from "../config/campaign";
 import type { EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
-import type { BossWaveSpec } from "../config/campaign";
+import {
+  aimUnitVector,
+  firePhase2Sweep,
+  firePhase3Signature,
+  rotateVector,
+} from "./bossPatterns";
+
 export interface Battery {
   x: number;
   y: number;
@@ -11,30 +22,8 @@ export interface Battery {
   rightHp: number;
   spec: BossWaveSpec;
   patternIndex: number;
-}
-/** Return the unit vector from origin to target, defaulting straight down. */
-function aimUnitVector(
-  originX: number,
-  originY: number,
-  targetX: number,
-  targetY: number,
-): { readonly x: number; readonly y: number } {
-  const dx = targetX - originX;
-  const dy = targetY - originY;
-  const distance = Math.hypot(dx, dy);
-  if (distance === 0) return { x: 0, y: 1 };
-  return { x: dx / distance, y: dy / distance };
-}
-
-/** Rotate a 2D vector by `angleRad` radians. */
-function rotateVector(
-  vx: number,
-  vy: number,
-  angleRad: number,
-): { readonly x: number; readonly y: number } {
-  const cos = Math.cos(angleRad);
-  const sin = Math.sin(angleRad);
-  return { x: vx * cos - vy * sin, y: vx * sin + vy * cos };
+  phase2VolleyCount: number;
+  phase3VolleyCount: number;
 }
 
 /** Map spread pattern names to odd projectile counts. */
@@ -44,44 +33,119 @@ function spreadCountFor(pattern: BossAttackPattern): number {
   return 7;
 }
 
-/** Emit the projectile volley for the boss's active attack pattern. */
+/** Emit aimed shots from whichever wing cannons remain intact in Phases 2 and 3. */
+function fireSurvivingWings(
+  loop: EventLoop<Events>,
+  boss: Battery,
+  muzzleY: number,
+  speed: number,
+  targetX: number,
+  targetY: number,
+): void {
+  for (const side of [-1, 1]) {
+    if ((side < 0 ? boss.leftHp : boss.rightHp) <= 0) continue;
+    fireAimedBurst(
+      loop,
+      boss.x + side * bossConfig.cannonOffset,
+      muzzleY,
+      speed,
+      1,
+      targetX,
+      targetY,
+    );
+  }
+}
+
+/** Handle Phase 2 directional sweep or cap-counted escort summoning plus primary attack. */
+function fireStage2Action(
+  loop: EventLoop<Events>,
+  boss: Battery,
+  muzzleY: number,
+  speed: number,
+  targetX: number,
+  targetY: number,
+): boolean {
+  if (boss.spec.phase2Action === "sweep") {
+    firePhase2Sweep(loop, {
+      x: boss.x,
+      muzzleY,
+      speed,
+      targetX,
+      targetY,
+      volleyIndex: boss.phase2VolleyCount,
+    });
+    return true;
+  }
+  if (boss.phase2VolleyCount % bossPatternConfig.phase2EscortCadence === 0) {
+    loop.emit({
+      type: "boss:escortRequest",
+      sector: boss.spec.sector,
+      x: boss.x,
+      y: boss.y,
+      count: bossPatternConfig.phase2EscortCount,
+    });
+  }
+  return false;
+}
+
+/** Handle Phase 3 alternation between the 7-shot fan and the sector-specific signature. */
+function fireStage3Pattern(
+  loop: EventLoop<Events>,
+  boss: Battery,
+  muzzleY: number,
+  speed: number,
+  targetX: number,
+  targetY: number,
+): void {
+  const volleyIndex = boss.phase3VolleyCount;
+  if (volleyIndex % 2 === 0) {
+    fireSpread(loop, boss.x, muzzleY, speed, "spread-7");
+    return;
+  }
+  firePhase3Signature(loop, boss.spec.phase3Signature, {
+    x: boss.x,
+    muzzleY,
+    speed,
+    targetX,
+    targetY,
+    volleyIndex,
+  });
+}
+
+/** Emit the projectile volley (and any Phase 2 escort request) for the boss's active stage. */
 export function fireCurrentPattern(
   loop: EventLoop<Events>,
   boss: Battery,
   targetX: number,
   targetY: number,
 ): void {
-  const pattern =
-    boss.stage === 3
-      ? "spread-7"
-      : (boss.spec.patterns[boss.patternIndex] ?? "spread-3");
   const muzzleY =
     boss.y + bossConfig.halfHeight + projectileConfig.enemy.halfHeight;
   const speed = boss.spec.shotSpeedPxPerTick;
 
-  // The second phase brings both wing cannons online. Each can be disabled independently.
   if (boss.stage >= 2) {
-    for (const side of [-1, 1]) {
-      if ((side < 0 ? boss.leftHp : boss.rightHp) > 0)
-        fireAimedBurst(
-          loop,
-          boss.x + side * bossConfig.cannonOffset,
-          muzzleY,
-          speed,
-          1,
-          targetX,
-          targetY,
-        );
-    }
+    fireSurvivingWings(loop, boss, muzzleY, speed, targetX, targetY);
   }
+  if (boss.stage === 3) {
+    fireStage3Pattern(loop, boss, muzzleY, speed, targetX, targetY);
+    return;
+  }
+  if (
+    boss.stage === 2 &&
+    fireStage2Action(loop, boss, muzzleY, speed, targetX, targetY)
+  ) {
+    return;
+  }
+
+  const pattern = boss.spec.patterns[boss.patternIndex] ?? "spread-3";
   if (pattern === "aimed-burst-2" || pattern === "aimed-burst-3") {
     const count = pattern === "aimed-burst-2" ? 2 : 3;
     fireAimedBurst(loop, boss.x, muzzleY, speed, count, targetX, targetY);
     return;
   }
-
   fireSpread(loop, boss.x, muzzleY, speed, pattern);
 }
+
 /** Fan shots symmetrically about the center gun. */
 function fireSpread(
   loop: EventLoop<Events>,
@@ -89,7 +153,7 @@ function fireSpread(
   muzzleY: number,
   speed: number,
   pattern: BossAttackPattern,
-) {
+): void {
   const count = spreadCountFor(pattern);
   const halfSpan = (count - 1) / 2;
   for (let i = 0; i < count; i++) {

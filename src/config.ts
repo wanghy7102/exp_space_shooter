@@ -137,6 +137,7 @@ export interface EnemySpawnSpec {
   readonly hp?: number;
   readonly speedMultiplier?: number;
   readonly dropPickup?: PickupKind;
+  readonly noUpgradeDrop?: boolean;
 }
 
 /**

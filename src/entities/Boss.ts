@@ -25,6 +25,8 @@ interface BossRecord {
   phase: BossPhase;
   phaseTimerTicks: number;
   patternIndex: number;
+  phase2VolleyCount: number;
+  phase3VolleyCount: number;
   ageTicks: number;
 }
 
@@ -52,8 +54,10 @@ export class Boss {
       }),
       loop.on("move", () => this.step(loop)),
       loop.on("collectColliders", () => this.emitCollider(loop)),
-      loop.on("collision:playerShotHitEnemy", ({ enemyId, damage, x }) =>
-        this.applyDamage(loop, enemyId, damage, x),
+      loop.on(
+        "collision:playerShotHitEnemy",
+        ({ enemyId, damage, wingDamage, x, spreadRay }) =>
+          this.applyDamage(loop, enemyId, damage, x, spreadRay, wingDamage),
       ),
       loop.on("render", () =>
         loop.emit({ type: "render:boss", boss: this.createSnapshot() }),
@@ -82,6 +86,8 @@ export class Boss {
       phase: "entering",
       phaseTimerTicks: spec.attackCooldownTicks,
       patternIndex: 0,
+      phase2VolleyCount: 0,
+      phase3VolleyCount: 0,
       ageTicks: 0,
     };
   }
@@ -114,6 +120,8 @@ export class Boss {
 
     boss.shielded = false;
     fireCurrentPattern(loop, boss, this.targetX, this.targetY);
+    if (boss.stage === 2) boss.phase2VolleyCount += 1;
+    if (boss.stage === 3) boss.phase3VolleyCount += 1;
     boss.patternIndex = (boss.patternIndex + 1) % boss.spec.patterns.length;
     boss.phase = "patrol";
     boss.phaseTimerTicks = Math.ceil(
@@ -184,18 +192,25 @@ export class Boss {
     }
     boss.stage = stage;
   }
+
   /** Reduce boss HP and clear state before emitting defeat to block duplicate lethal hits. */
   private applyDamage(
     loop: EventLoop<Events>,
     enemyId: number,
     damage: number,
     x?: number,
+    spreadRay?: boolean,
+    wingDamage?: number,
   ): void {
     const boss = this.boss;
     if (!boss || boss.id !== enemyId) return;
-    boss.hp -= Math.max(1, damage);
+    const rawDamage = Math.max(1, damage);
+    const mountDamage = Math.max(1, wingDamage ?? rawDamage);
+    // Outer spread rays deal glancing chip damage to main hull while hitting wings at full force.
+    const hullDamage = spreadRay ? bossConfig.spreadRayHullDamage : rawDamage;
+    boss.hp -= hullDamage;
     if (boss.hp > 0) {
-      this.damageBattery(boss, x ?? boss.x, damage);
+      this.damageBattery(boss, x ?? boss.x, mountDamage);
       return;
     }
 

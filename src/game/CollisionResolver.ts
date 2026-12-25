@@ -1,4 +1,5 @@
 import { satelliteConfig } from "../config";
+import { bossConfig } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -34,6 +35,7 @@ interface ProjectileCandidate {
   readonly box: ColliderBox;
   readonly damage: number;
   readonly pierce?: boolean;
+  readonly spreadRay?: boolean;
 }
 
 interface PickupCandidate {
@@ -211,42 +213,60 @@ export class CollisionResolver {
   private resolvePlayerShots(loop: EventLoop<Events>): Set<number> {
     const destroyedEnemies = new Set<number>();
     const remainingHp = new Map(this.enemies.map((e) => [e.enemyId, e.hp]));
-    for (const enemy of this.enemies)
+    for (const enemy of this.enemies) {
       if (enemy.hp === 0) destroyedEnemies.add(enemy.enemyId);
+    }
     for (const shot of this.playerProjectiles) {
-      const candidates = this.enemies
-        .filter(
-          (enemy) =>
-            !destroyedEnemies.has(enemy.enemyId) &&
-            boxesOverlap(shot.box, enemy.box),
-        )
-        // Player shots travel upward, so higher Y is struck first.
-        .sort((a, b) => b.box.y - a.box.y);
-      let shotRemaining = shot.damage;
-      for (const enemy of candidates) {
-        const currentHp = remainingHp.get(enemy.enemyId) ?? enemy.hp;
-        const dealt = Math.min(shotRemaining, currentHp);
-        const hpAfterHit = currentHp - dealt;
-        remainingHp.set(enemy.enemyId, hpAfterHit);
-        if (hpAfterHit <= 0) {
-          destroyedEnemies.add(enemy.enemyId);
-        }
-        const canPierce = Boolean(shot.pierce) && shotRemaining > currentHp;
-        shotRemaining = canPierce ? shotRemaining - dealt : 0;
-        const impact = clampImpactPoint(shot.box, enemy.box);
-        loop.emit({
-          type: "collision:playerShotHitEnemy",
-          projectileId: shot.projectileId,
-          enemyId: enemy.enemyId,
-          damage: dealt,
-          remainingDamage: shotRemaining,
-          x: impact.x,
-          y: impact.y,
-        });
-        if (shotRemaining <= 0) break;
-      }
+      this.resolveShotAgainstEnemies(loop, shot, remainingHp, destroyedEnemies);
     }
     return destroyedEnemies;
+  }
+
+  /** Apply one player projectile against overlapping enemies in bottom-to-top order. */
+  private resolveShotAgainstEnemies(
+    loop: EventLoop<Events>,
+    shot: ProjectileCandidate,
+    remainingHp: Map<number, number>,
+    destroyedEnemies: Set<number>,
+  ): void {
+    const candidates = this.enemies
+      .filter(
+        (enemy) =>
+          !destroyedEnemies.has(enemy.enemyId) &&
+          boxesOverlap(shot.box, enemy.box),
+      )
+      // Player shots travel upward, so higher Y is struck first.
+      .sort((a, b) => b.box.y - a.box.y);
+    let shotRemaining = shot.damage;
+    for (const enemy of candidates) {
+      const currentHp = remainingHp.get(enemy.enemyId) ?? enemy.hp;
+      const glancedBoss = Boolean(enemy.isBoss && shot.spreadRay);
+      const hullCap = glancedBoss
+        ? Math.min(shotRemaining, bossConfig.spreadRayHullDamage)
+        : shotRemaining;
+      const dealt = Math.min(hullCap, currentHp);
+      const hpAfterHit = currentHp - dealt;
+      remainingHp.set(enemy.enemyId, hpAfterHit);
+      if (hpAfterHit <= 0) destroyedEnemies.add(enemy.enemyId);
+      // Glancing boss hits stop piercing so remainingDamage never inflates past armor.
+      const canPierce =
+        !glancedBoss && Boolean(shot.pierce) && shotRemaining > currentHp;
+      const wingDamage = glancedBoss ? shotRemaining : dealt;
+      shotRemaining = canPierce ? shotRemaining - dealt : 0;
+      const impact = clampImpactPoint(shot.box, enemy.box);
+      loop.emit({
+        type: "collision:playerShotHitEnemy",
+        projectileId: shot.projectileId,
+        enemyId: enemy.enemyId,
+        damage: dealt,
+        remainingDamage: shotRemaining,
+        wingDamage,
+        spreadRay: shot.spreadRay,
+        x: impact.x,
+        y: impact.y,
+      });
+      if (shotRemaining <= 0) break;
+    }
   }
 
   /** Emit hits for overlapping enemy projectiles and surviving enemies. */

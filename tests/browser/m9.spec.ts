@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { installPlayerShotMultiplier } from "./bossAccel";
 import { marker } from "./marker";
 
 test.use({
@@ -19,6 +20,7 @@ test("shows three distinct choices, silences the track and preserves a prior sav
   };
   await page.clock.install();
   await page.goto("./?wave=10&autostart=1&weaponLevel=4&upgrades=1");
+  await installPlayerShotMultiplier(page, 24);
   const status = page.getByTestId("run-status");
   await expect(status).toHaveText("playing");
   await page.evaluate(

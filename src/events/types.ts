@@ -41,7 +41,6 @@ export type {
   WaveBonusBreakdown,
   WaveSnapshot,
 } from "./snapshots";
-
 export type Events = {
   // Ordered simulation and frame phases.
   "render:launch": { type: "render:launch"; progress: number };
@@ -125,6 +124,7 @@ export type Events = {
     hp?: number;
     speedMultiplier?: number;
     dropPickup?: PickupKind;
+    noUpgradeDrop?: boolean;
   };
   "enemy:killed": {
     type: "enemy:killed";
@@ -134,6 +134,7 @@ export type Events = {
     y: number;
     isBoss?: boolean;
     dropPickup?: PickupKind;
+    noUpgradeDrop?: boolean;
   };
   "enemy:escaped": { type: "enemy:escaped"; enemyId: number; kind: EnemyKind };
   "boss:spawn": {
@@ -141,6 +142,13 @@ export type Events = {
     bossId: number;
     waveNumber: number;
     spec: BossWaveSpec;
+  };
+  "boss:escortRequest": {
+    type: "boss:escortRequest";
+    sector: number;
+    x: number;
+    y: number;
+    count: number;
   };
   "boss:defeated": {
     type: "boss:defeated";
@@ -192,6 +200,7 @@ export type Events = {
     halfWidth?: number;
     effect?: ProjectileSnapshot["effect"];
     secondary?: boolean;
+    spreadRay?: boolean;
     pierce?: boolean;
   };
   "projectile:consume": { type: "projectile:consume"; projectileId: number };
@@ -217,6 +226,7 @@ export type Events = {
     box: ColliderBox;
     damage: number;
     pierce?: boolean;
+    spreadRay?: boolean;
   };
   "collision:playerShotHitEnemy": {
     type: "collision:playerShotHitEnemy";
@@ -224,6 +234,8 @@ export type Events = {
     enemyId: number;
     damage: number;
     remainingDamage?: number;
+    wingDamage?: number;
+    spreadRay?: boolean;
     x?: number;
     y?: number;
   };

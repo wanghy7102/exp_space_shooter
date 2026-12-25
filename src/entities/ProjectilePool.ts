@@ -19,6 +19,7 @@ interface ProjectileRecord {
   readonly vx: number;
   readonly vy: number;
   readonly pierce: boolean;
+  readonly spreadRay: boolean;
   damage: number;
   x: number;
   y: number;
@@ -86,6 +87,7 @@ export class ProjectilePool {
       halfWidth: event.halfWidth ?? bounds.halfWidth,
       halfHeight: bounds.halfHeight,
       pierce: Boolean(event.pierce),
+      spreadRay: Boolean(event.spreadRay),
     });
   }
 
@@ -123,6 +125,7 @@ export class ProjectilePool {
         owner: shot.owner,
         damage: shot.damage,
         pierce: shot.pierce,
+        ...(shot.spreadRay ? { spreadRay: true } : {}),
         box: {
           x: shot.x,
           y: shot.y,

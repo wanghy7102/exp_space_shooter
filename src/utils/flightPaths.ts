@@ -111,6 +111,30 @@ export function flankProtectionEndPoint(
   return { x: sim.x, y: sim.y };
 }
 
+/** Pick whichever bottom-quarter entry altitude maximizes clearance from the player. */
+export function selectSafeFlankAltitude(
+  path: "lower-left" | "lower-right",
+  speedMultiplier: number,
+  playerX: number,
+  playerY: number,
+): number {
+  const minEnd = flankProtectionEndPoint(
+    path,
+    formationConfig.lowerMinEntryY,
+    speedMultiplier,
+  );
+  const maxEnd = flankProtectionEndPoint(
+    path,
+    formationConfig.lowerMaxEntryY,
+    speedMultiplier,
+  );
+  const minClearance = Math.hypot(minEnd.x - playerX, minEnd.y - playerY);
+  const maxClearance = Math.hypot(maxEnd.x - playerX, maxEnd.y - playerY);
+  return minClearance >= maxClearance
+    ? formationConfig.lowerMinEntryY
+    : formationConfig.lowerMaxEntryY;
+}
+
 /** Climb inward from a bottom-quarter flank edge before breaking into a dive. */
 function advanceLowerFlank(
   ship: Flight,
