@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import { enemyConfig, projectileConfig } from "../config";
+import { projectileConfig } from "../config";
 import { bossConfig, pickupConfig } from "../config/campaign";
 import type {
   BossSnapshot,
@@ -17,7 +17,6 @@ const bossTelegraphColor = 0xffdf4d;
 const pickupShieldColor = 0x4da6ff;
 const pickupOverchargeColor = 0xffc940;
 const pickupCoreColor = 0xffffff;
-const armorPipColor = 0xffe066;
 
 /** Draw the boss weapon warning on top of the ship art. */
 export function drawBossWarning(
@@ -31,159 +30,175 @@ export function drawBossWarning(
   graphics.strokeCircle(boss.x, boss.y + bossConfig.halfHeight * 0.55, radius);
 }
 
-/** Draw tiny pip indicators above multi-HP enemies so damage upgrades are legible. */
-export function drawArmorPips(
+/**
+ * Show damage on regular ships through scorched plating, hull cracks, and
+ * intermittent engine smoke/sparks instead of health bars or armor pips.
+ */
+export function drawEnemyDamage(
   graphics: Phaser.GameObjects.Graphics,
   enemy: EnemySnapshot,
+  effectTick: number,
+  reducedMotion: boolean,
 ): void {
-  const pipWidth = 5;
-  const gap = 2;
-  const totalWidth = enemy.maxHp * pipWidth + (enemy.maxHp - 1) * gap;
-  const startX = enemy.x - totalWidth / 2;
-  const y = enemy.y - enemyConfig.halfHeight - 6;
-  for (let i = 0; i < enemy.maxHp; i++) {
-    graphics.fillStyle(armorPipColor, i < enemy.hp ? 0.95 : 0.2);
-    graphics.fillRect(startX + i * (pipWidth + gap), y, pipWidth, 3);
+  if (enemy.hp >= enemy.maxHp) return;
+  const missing = enemy.maxHp - enemy.hp;
+  const severity = Math.min(1, missing / Math.max(1, enemy.maxHp));
+
+  // Scorched plating patches and crack lines over the damaged hull.
+  graphics.fillStyle(0x140d0f, 0.45 + severity * 0.3);
+  graphics.fillCircle(enemy.x - 6, enemy.y - 2, 5 + severity * 3);
+  graphics.lineStyle(1.5, 0x2b1512, 0.85);
+  graphics.lineBetween(enemy.x - 10, enemy.y - 6, enemy.x + 2, enemy.y + 4);
+  if (severity >= 0.5) {
+    graphics.fillStyle(0x1b1012, 0.6).fillCircle(enemy.x + 8, enemy.y + 2, 6);
+    graphics.lineBetween(enemy.x + 4, enemy.y - 7, enemy.x + 11, enemy.y + 5);
+  }
+
+  // Rising smoke puffs and intermittent spark flash (omitted when motion is reduced).
+  if (reducedMotion) return;
+  const drift = (effectTick + enemy.id * 7) % 18;
+  const alpha = Math.max(0.15, (1 - drift / 18) * 0.58);
+  graphics.fillStyle(0x4b4e57, alpha);
+  graphics.fillCircle(
+    enemy.x - 5,
+    enemy.y - 10 - drift * 0.65,
+    3 + severity * 2.5,
+  );
+  if (drift < 5) {
+    graphics.fillStyle(0xffaa44, 0.85).fillCircle(enemy.x + 5, enemy.y - 3, 2);
   }
 }
 
-type PickupPoint = readonly [number, number];
+/** Paint a crisp outlined pickup glow backing inside the exact pickup bounds. */
+function drawPickupBackdrop(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  r: number,
+  glow: number,
+): void {
+  g.fillStyle(glow, 0.2).fillCircle(x, y, r * 1.15);
+  g.fillStyle(0x071220, 0.88).fillCircle(x, y, r * 0.94);
+  g.lineStyle(1.5, glow, 0.9).strokeCircle(x, y, r * 0.94);
+}
 
-const moduleOutline = [
-  [-0.6, -1],
-  [0.6, -1],
-  [1, -0.55],
-  [1, 0.55],
-  [0.6, 1],
-  [-0.6, 1],
-  [-1, 0.55],
-  [-1, -0.55],
-] as const;
-const pickupArt = {
-  weapon: {
-    accent: 0x69ffba,
-    inset: 0x116055,
-    outline: moduleOutline,
-    glyph: [
-      [0, -0.65],
-      [0.65, 0],
-      [0.28, 0],
-      [0.28, 0.55],
-      [-0.28, 0.55],
-      [-0.28, 0],
-      [-0.65, 0],
-    ],
-  },
-  missile: {
-    accent: 0xff994d,
-    inset: 0x853913,
-    outline: moduleOutline,
-    glyph: [
-      [0, -0.8],
-      [0.25, -0.38],
-      [0.25, 0],
-      [0.54, 0.45],
-      [0.54, 0.64],
-      [0, 0.38],
-      [-0.54, 0.64],
-      [-0.54, 0.45],
-      [-0.25, 0],
-      [-0.25, -0.38],
-    ],
-  },
-  blast: {
-    accent: 0xd995ff,
-    inset: 0x5e3097,
-    outline: moduleOutline,
-    glyph: [
-      [0, -0.75],
-      [0.22, -0.22],
-      [0.75, 0],
-      [0.22, 0.22],
-      [0, 0.75],
-      [-0.22, 0.22],
-      [-0.75, 0],
-      [-0.22, -0.22],
-    ],
-  },
-  shield: {
-    accent: pickupShieldColor,
-    inset: 0x163e68,
-    outline: [
-      [0, -1],
-      [0.83, -0.55],
-      [0.68, 0.46],
-      [0, 0.97],
-      [-0.68, 0.46],
-      [-0.83, -0.55],
-    ],
-    glyph: [
-      [-0.32, -0.21],
-      [0, -0.34],
-      [0.32, -0.21],
-      [0.24, 0.13],
-      [0, 0.3],
-      [-0.24, 0.13],
-    ],
-  },
-  overcharge: {
-    accent: pickupOverchargeColor,
-    inset: 0x633b19,
-    outline: [
-      [-0.46, -0.97],
-      [0.46, -0.97],
-      [0.84, -0.58],
-      [0.84, 0.58],
-      [0.46, 0.97],
-      [-0.46, 0.97],
-      [-0.84, 0.58],
-      [-0.84, -0.58],
-    ],
-    glyph: [
-      [0.12, -0.65],
-      [-0.42, 0.05],
-      [-0.04, 0.05],
-      [-0.2, 0.63],
-      [0.45, -0.15],
-      [0.05, -0.15],
-    ],
-  },
-} as const;
+/** Draw twin plasma guns inside the pickup bounds (green glow). */
+function drawTwinGuns(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  r: number,
+): void {
+  drawPickupBackdrop(g, x, y, r, 0x69ffba);
+  g.fillStyle(0x69ffba, 1);
+  g.fillRect(x - r * 0.5, y - r * 0.62, r * 0.26, r * 1.05);
+  g.fillRect(x + r * 0.24, y - r * 0.62, r * 0.26, r * 1.05);
+  g.fillRect(x - r * 0.65, y + r * 0.08, r * 1.3, r * 0.34);
+  g.fillStyle(pickupCoreColor, 1);
+  g.fillRect(x - r * 0.44, y - r * 0.72, r * 0.14, r * 0.2);
+  g.fillRect(x + r * 0.3, y - r * 0.72, r * 0.14, r * 0.2);
+}
 
-/** Draw an armored shield module or charged power cell with a readable glyph. */
+/** Draw an armored breastplate inside the pickup bounds (blue glow). */
+function drawBreastplate(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  r: number,
+): void {
+  drawPickupBackdrop(g, x, y, r, pickupShieldColor);
+  g.fillStyle(pickupShieldColor, 1);
+  g.fillPoints(
+    [
+      { x: x - r * 0.72, y: y - r * 0.48 },
+      { x: x - r * 0.32, y: y - r * 0.62 },
+      { x: x, y: y - r * 0.36 },
+      { x: x + r * 0.32, y: y - r * 0.62 },
+      { x: x + r * 0.72, y: y - r * 0.48 },
+      { x: x + r * 0.52, y: y + r * 0.24 },
+      { x: x + r * 0.28, y: y + r * 0.62 },
+      { x: x - r * 0.28, y: y + r * 0.62 },
+      { x: x - r * 0.52, y: y + r * 0.24 },
+    ],
+    true,
+  );
+  g.lineStyle(1.4, pickupCoreColor, 0.95).lineBetween(
+    x,
+    y - r * 0.28,
+    x,
+    y + r * 0.52,
+  );
+}
+
+/** Draw an electrified reactor core inside the pickup bounds (yellow glow). */
+function drawReactorCore(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  r: number,
+): void {
+  drawPickupBackdrop(g, x, y, r, pickupOverchargeColor);
+  g.lineStyle(1.8, pickupOverchargeColor, 1);
+  g.lineBetween(x - r * 0.65, y - r * 0.6, x + r * 0.65, y + r * 0.6);
+  g.lineBetween(x + r * 0.65, y - r * 0.6, x - r * 0.65, y + r * 0.6);
+  g.fillStyle(pickupOverchargeColor, 1).fillCircle(x, y, r * 0.42);
+  g.fillStyle(pickupCoreColor, 1).fillCircle(x, y, r * 0.2);
+}
+
+/** Draw a three-rocket missile cluster inside the pickup bounds (orange glow). */
+function drawMissileCluster(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  r: number,
+): void {
+  drawPickupBackdrop(g, x, y, r, 0xff994d);
+  for (const [dx, dy] of [
+    [-0.36, 0.14],
+    [0, -0.14],
+    [0.36, 0.14],
+  ] as const) {
+    const rx = x + dx * r;
+    const ry = y + dy * r;
+    g.fillStyle(0xff994d, 1).fillRect(rx - 1.5, ry - 3, 3, 8);
+    g.fillStyle(pickupCoreColor, 1).fillTriangle(
+      rx - 2,
+      ry - 3,
+      rx + 2,
+      ry - 3,
+      rx,
+      ry - 6,
+    );
+  }
+  g.fillStyle(0x7d3512, 1).fillRect(x - r * 0.56, y + r * 0.28, r * 1.12, 3);
+}
+
+/** Draw a charged energy sphere with orbital rings inside the pickup bounds (violet glow). */
+function drawEnergySphere(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  r: number,
+): void {
+  drawPickupBackdrop(g, x, y, r, 0xd995ff);
+  g.lineStyle(1.4, 0xd995ff, 0.95);
+  g.strokeEllipse(x, y, r * 1.45, r * 0.62);
+  g.strokeEllipse(x, y, r * 0.62, r * 1.45);
+  g.fillStyle(0xb65bff, 1).fillCircle(x, y, r * 0.38);
+  g.fillStyle(pickupCoreColor, 1).fillCircle(x, y, r * 0.18);
+}
+
+/** Draw the distinct equipment silhouette for each pickup kind within unchanged bounds. */
 export function drawPickupShape(
   graphics: Phaser.GameObjects.Graphics,
   { x, y, kind }: PickupSnapshot,
 ): void {
   const r = pickupConfig.halfWidth;
-  const art = pickupArt[kind];
-  graphics.fillStyle(art.accent, 0.2);
-  graphics.fillCircle(x, y, r * 1.12);
-  drawPickupPolygon(graphics, x, y, r, art.outline, 0x071522, art.accent);
-  drawPickupPolygon(graphics, x, y, r * 0.72, art.outline, art.inset);
-  drawPickupPolygon(graphics, x, y, r, art.glyph, pickupCoreColor);
-}
-
-/** Paint a closed, normalized pickup silhouette at its hitbox-relative scale. */
-function drawPickupPolygon(
-  graphics: Phaser.GameObjects.Graphics,
-  x: number,
-  y: number,
-  radius: number,
-  outline: readonly PickupPoint[],
-  fill: number,
-  stroke?: number,
-): void {
-  const points = outline.map(([dx, dy]) => ({
-    x: x + dx * radius,
-    y: y + dy * radius,
-  }));
-  graphics.fillStyle(fill, 1);
-  graphics.fillPoints(points, true);
-  if (stroke !== undefined) {
-    graphics.lineStyle(1.3, stroke, 1);
-    graphics.strokePoints(points, true);
-  }
+  if (kind === "weapon") return drawTwinGuns(graphics, x, y, r);
+  if (kind === "shield") return drawBreastplate(graphics, x, y, r);
+  if (kind === "overcharge") return drawReactorCore(graphics, x, y, r);
+  if (kind === "missile") return drawMissileCluster(graphics, x, y, r);
+  return drawEnergySphere(graphics, x, y, r);
 }
 
 /** Draw high-contrast player bolts (preserving cyan hull color) and enemy orbs. */
@@ -202,7 +217,6 @@ export function drawProjectileShape(
     );
     graphics.fillRect(shot.x - hw, shot.y - hh, hw * 2, hh * 2);
     if (shot.pierce) {
-      // Spearhead nose signals armor-piercing rounds without masking the cyan outer color.
       graphics.fillTriangle(
         shot.x - hw - 1,
         shot.y - hh + 4,
@@ -257,6 +271,5 @@ function drawSpecial(
     graphics.strokeEllipse(shot.x, shot.y, shot.halfWidth * 2, 14);
     graphics.fillStyle(0xffeeff, 1);
     graphics.fillEllipse(shot.x, shot.y, shot.halfWidth * 1.7, 4);
-    return;
   }
 }

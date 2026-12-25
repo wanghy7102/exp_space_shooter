@@ -128,7 +128,7 @@ function connectHints(
       if (progress < 1) offer("WASD or arrows to steer · Hold Space to fire");
     }),
     loop.on("pickup:spawn", ({ kind }) => {
-      if (kind === "weapon") offer("Fly into green arrows to upgrade fire");
+      if (kind === "weapon") offer("Fly into twin cannons to upgrade fire");
     }),
     loop.on("satellite:incoming", () =>
       offer("Shoot the satellite near enemies"),
