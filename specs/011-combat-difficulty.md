@@ -1,5 +1,7 @@
 # Combat difficulty proposals
 
+> Historical milestone record. The [arcade campaign](012-arcade-campaign.md) supersedes earlier progression, checkpoint, boss reward and presentation rules.
+
 These proposals follow [M11](010-cinematic-campaign.md#m11). Numerical targets are starting points for playtesting. Keep three lives, held fire, the in-field HUD, hidden wave numbers, reduced motion and version 1 checkpoints. Keep all encounter timing deterministic and freeze it on pause.
 
 ## M12 — Flanking attacks and overlapping formations
@@ -56,6 +58,6 @@ Keep the opening approachable. Require active dodging by sector two, deliberate 
 
 **Acceptance.** Verify each sector remains recoverable after losing weapons. Check visual readability, pause, reduced motion and checkpoint continuity in Chromium. Record playtester feedback and agreed tuning in the owning specs before proceeding.
 
-## M16 — Reserved for the former M12
+## M20 — Reserved for the former M12
 
 Keep the previously planned work last. The roadmap through M11 contains no M12 description. Carry over its original scope and acceptance criteria unchanged once the source is identified.

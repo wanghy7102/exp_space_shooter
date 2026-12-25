@@ -12,13 +12,9 @@ Space Shooter is a vertical arcade shooter. The player uses WASD or the arrow ke
 
 The first wave mixes straight-descending enemies, zigzagging enemies and enemies that descend while firing at the player.
 
-The player starts with three lives. Each hit costs one life and grants brief invulnerability. Losing the third life ends the game.
+The [arcade campaign](012-arcade-campaign.md) starts with three lives. Each unprotected hit costs one life. Each boss awards one extra life without a cap. Losing the last life ends the run. Combat pickups provide upgrades.
 
-The campaign spans 30 increasingly difficult waves with six boss battles, one every fifth wave. Clearing wave 30 wins the campaign.
-
-The player can collect temporary power-ups and earns a ship upgrade after each boss victory.
-
-[Scoring](006-scoring.md) combines enemy points, combos and performance bonuses. After game over, [boss checkpoints](001-gameplay.md#approved-boss-checkpoints) restore the saved loadout and three lives with zero points.
+Six increasingly long sectors span 84 planned waves. Defeat the sixth boss to win. Both outcomes show the [local high score](006-scoring.md) and restart from the beginning on Enter. Remove checkpoint progression and permanent boss upgrades.
 
 [Realistic deep-space visuals](002-visual-design.md) accompany a [hybrid orchestral and electronic soundtrack](003-audio.md).
 

@@ -33,7 +33,25 @@ Fit the largest centered 3:4 field in the window. Extend the space backdrop and 
 ## Playability and combat feedback pass
 
 - Two scrolling parallax starfield layers add depth and forward motion behind combat (frozen when Reduce Motion is enabled).
-- The player fighter displays an animated thruster plume (boosted after Thruster Boost), a brief muzzle flash when firing, and impact sparks/ring at exact hit coordinates.
+- The player fighter displays an animated thruster plume, a brief muzzle flash when firing, and impact sparks/ring at exact hit coordinates.
 - A diegetic boss HP bar sits at the top of the canvas with a pulsing amber border while the boss telegraphs an attack.
 - Reduced-motion-safe camera micro-shake highlights player damage and boss defeats while Reduce Motion replaces shake and expanding bursts with static rings and fades.
-- Regular clears advance silently with no banner. Blocking clear overlays are reserved for boss victories and campaign victory.
+- Regular clears advance silently with no banner. Boss clears advance automatically after destruction.
+
+## Arcade presentation
+
+Remove health bars and armor pips over regular ships. Show damage through sparks, scorched plating and smoking engines. Retain the thin top boss bar. Remove the surrounding ellipse, including during entry and phase changes. Signal protection with fixed hull lights that dim when vulnerable. Keep boss and hazard telegraphs, omit enemy direction hints.
+
+Use original detailed equipment silhouettes with distinct glows and unchanged pickup bounds.
+
+| Pickup          | Silhouette               | Glow   |
+| --------------- | ------------------------ | ------ |
+| Cannon upgrade  | Twin plasma guns         | Green  |
+| Shield          | Armored breastplate      | Blue   |
+| Overcharge      | Electrified reactor core | Yellow |
+| Missile barrage | Missile cluster          | Orange |
+| Energy blast    | Charged energy sphere    | Violet |
+
+Give each sector a tall continuous panorama. Move scenery slowly down the screen as encounters progress. For a vertically cropped image, begin at the lower crop and reveal higher scenery so planets drift downward. Interpolate smoothly between encounters. Distant stars move least, then nebulae, planets and foreground debris. Slow during boss combat. Avoid seams, abrupt resets and bright clutter behind shots.
+
+Freeze scenery on pause. Reduced motion uses a stationary composition, a fading boss silhouette, steady hull lights and fading blasts without shake or expanding shockwaves.

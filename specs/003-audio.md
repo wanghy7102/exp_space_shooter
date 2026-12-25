@@ -34,3 +34,7 @@ Keep the playhead in the existing recording. Ease volume and playback speed down
 ## M11 multi-sector mix
 
 Extend the single looping recording with distinct sector mix profiles across sectors 1–6 (arrival, cruise, combat, boss, critical). Preserve M10 Sector 1 rates and Sector 2 arrival rate (`0.97`). Evaluate boss stage before wave-level defaults so waves 7–30 transition into combat, boss, and critical mixes in every sector while keeping the quiet reward interval intact.
+
+## Arcade boss audio
+
+Follow the [arrival sequence](012-arcade-campaign.md#m17--longer-sectors-and-boss-drama). Give each boss a distinct destruction cue with staggered impacts, a deep final explosion and a decaying rumble. Keep effects audible as the music drops. Let the tail finish before the silent interval. Resume the next sector mix automatically. Respect mute, pause and tab visibility. Verify one final blast per kill and no overlapping tails after restart.

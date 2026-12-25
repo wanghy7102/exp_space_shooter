@@ -1,5 +1,7 @@
 # Cinematic campaign acceptance
 
+> Historical milestone record. The [arcade campaign](012-arcade-campaign.md) supersedes earlier progression, checkpoint, boss reward and presentation rules.
+
 The [design decisions](../docs/decisions/cinematic-campaign.md) guide the [roadmap](../docs/roadmap.md). M6 preserves existing rewards, saves, music and boss behavior. Later milestones introduce these changes.
 
 ## M7
