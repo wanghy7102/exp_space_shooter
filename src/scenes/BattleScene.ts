@@ -1,5 +1,4 @@
 import Phaser from "phaser";
-import { viewport } from "../config";
 import { getSectorForWave } from "../config/sectorBounds";
 import { CombatAudio } from "../audio/CombatAudio";
 import { combineUnsubscribes, EventLoop } from "../events/EventLoop";
@@ -15,6 +14,7 @@ import {
 } from "../rendering/Backdrops";
 import { GameRenderer } from "../rendering/GameRenderer";
 import { connectBattleProbe } from "../rendering/BattleProbe";
+import { panoramaConfig } from "../rendering/SectorPanorama";
 import { preloadShipSprites } from "../rendering/ShipSprites";
 import { HighScoreStorage } from "../storage/HighScoreStorage";
 import { HudAdapter } from "../ui/HudAdapter";
@@ -71,13 +71,20 @@ function createRestart(scene: Phaser.Scenes.ScenePlugin) {
 function wireAdapters(
   loop: EventLoop<Events>,
   scene: Phaser.Scene,
+  backdrop: Phaser.GameObjects.Image,
   restartWith: (mode: NonNullable<SceneStartData["mode"]>) => void,
 ) {
   return [
     new KeyboardAdapter().connect(loop, () => restartWith("new"), window),
     connectCombatAudio(loop),
     connectNavigation(loop),
-    new GameRenderer().connect(loop, scene),
+    new GameRenderer().connect(loop, scene, (y, progress) => {
+      backdrop.setY(y);
+      if (import.meta.env.DEV && import.meta.env.MODE === "browser-test") {
+        scene.game.canvas.dataset.panoramaY = y.toFixed(2);
+        scene.game.canvas.dataset.panoramaProgress = progress.toFixed(4);
+      }
+    }),
     new HudAdapter().connect(loop, {
       onNewCampaign: () => restartWith("new"),
       onTitle: () => restartWith("title"),
@@ -124,7 +131,7 @@ export class BattleScene extends Phaser.Scene {
         this.highScoreStorage,
         data?.mode === "new",
       ),
-      ...wireAdapters(loop, this, restartWith),
+      ...wireAdapters(loop, this, backdrop, restartWith),
     ]);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);
@@ -134,12 +141,19 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Scale the active sector art to the logical playfield. */
+  /** Present the 720×960 sector backdrop centered horizontally at its lower crop. */
   private addBackdrop(sector: number): Phaser.GameObjects.Image {
     return this.add
-      .image(0, 0, backdropKeyFor(sector))
+      .image(
+        panoramaConfig.backdropOffsetX,
+        -panoramaConfig.maxScrollPx,
+        backdropKeyFor(sector),
+      )
       .setOrigin(0)
-      .setDisplaySize(viewport.width, viewport.height);
+      .setDisplaySize(
+        panoramaConfig.backdropWidth,
+        panoramaConfig.backdropHeight,
+      );
   }
 
   /** Swap canvas and outer-margin backdrops immediately when entering a new sector. */
@@ -160,7 +174,10 @@ export class BattleScene extends Phaser.Scene {
       if (this.textures.exists(key)) {
         backdrop
           .setTexture(key)
-          .setDisplaySize(viewport.width, viewport.height);
+          .setDisplaySize(
+            panoramaConfig.backdropWidth,
+            panoramaConfig.backdropHeight,
+          );
       }
       setMargin(wave.sector);
     });

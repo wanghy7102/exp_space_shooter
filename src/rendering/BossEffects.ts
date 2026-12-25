@@ -12,13 +12,17 @@ import { bossTextureKey } from "./ShipSprites";
 
 type Graphics = Phaser.GameObjects.Graphics;
 
-/** Highlight the two wing mounts, exposed core and engine trails during descent. */
-export function drawBossDamage(g: Graphics, b: BossSnapshot) {
+/**
+ * Signal boss wing mount status, exposed core, engine trails during approach,
+ * and fixed hull protection lights (bright cyan while shielded, dimmed when vulnerable).
+ * No ellipse surrounds the boss on entry or phase changes.
+ */
+export function drawBossDamage(g: Graphics, b: BossSnapshot): void {
   for (const sign of [-1, 1]) {
     const x = b.x + sign * bossConfig.cannonOffset;
     const y = b.y + 18;
     if (b.entering) {
-      for (let width = 18; width > 0; width -= 4)
+      for (let width = 18; width > 0; width -= 4) {
         g.fillStyle(0xff6033, 0.12).fillTriangle(
           x - width,
           b.y - 24,
@@ -27,6 +31,7 @@ export function drawBossDamage(g: Graphics, b: BossSnapshot) {
           x,
           b.y - 105,
         );
+      }
     }
     const broken = (sign < 0 ? b.leftHp : b.rightHp) === 0;
     const light = broken ? 0xff5522 : b.stage > 1 ? 0xffcf58 : 0x98dfff;
@@ -42,35 +47,30 @@ export function drawBossDamage(g: Graphics, b: BossSnapshot) {
     }
   }
   drawCore(g, b);
-  if (b.shielded) drawShield(g, b);
+  drawProtectionLights(g, b);
 }
 
-/** Indicate that the next segment is protected until the volley launches. */
-function drawShield(g: Graphics, b: BossSnapshot) {
-  g.fillStyle(0x57caff, 0.11).fillEllipse(
-    b.x,
-    b.y,
-    bossConfig.width,
-    bossConfig.height,
-  );
-  g.lineStyle(2, 0x8beaff, 0.85).strokeEllipse(
-    b.x,
-    b.y,
-    bossConfig.width,
-    bossConfig.height,
-  );
+/** Fixed symmetric hull emitter lights: bright while shielded, dim when vulnerable. */
+function drawProtectionLights(g: Graphics, b: BossSnapshot): void {
+  const color = b.shielded ? 0x8beaff : 0x243447;
+  const alpha = b.shielded ? 0.95 : 0.45;
+  const radius = b.shielded ? 4.5 : 3;
+  for (const dx of [-52, -24, 0, 24, 52]) {
+    const dy = dx === 0 ? -18 : Math.abs(dx) === 24 ? -12 : -6;
+    g.fillStyle(color, alpha).fillCircle(b.x + dx, b.y + dy, radius);
+  }
 }
 
 /** Reveal a progressively brighter reactor through the damaged hull. */
-function drawCore(g: Graphics, b: BossSnapshot) {
-  if (b.stage > 1) {
-    const r = b.stage === 3 ? 17 : 10;
-    g.fillStyle(0xff320d, 0.55).fillCircle(b.x, b.y, r);
-    g.fillStyle(0xffdb81).fillCircle(b.x, b.y, r * 0.5);
-    for (const sign of [-1, 1])
-      g.lineStyle(2, 0xff6725)
-        .lineBetween(b.x, b.y, b.x + sign * r, b.y - 12)
-        .lineBetween(b.x + sign * r, b.y - 12, b.x + sign * 2 * r, b.y - 9);
+function drawCore(g: Graphics, b: BossSnapshot): void {
+  if (b.stage <= 1) return;
+  const r = b.stage === 3 ? 17 : 10;
+  g.fillStyle(0xff320d, 0.55).fillCircle(b.x, b.y, r);
+  g.fillStyle(0xffdb81).fillCircle(b.x, b.y, r * 0.5);
+  for (const sign of [-1, 1]) {
+    g.lineStyle(2, 0xff6725)
+      .lineBetween(b.x, b.y, b.x + sign * r, b.y - 12)
+      .lineBetween(b.x + sign * r, b.y - 12, b.x + sign * 2 * r, b.y - 9);
   }
 }
 
@@ -81,7 +81,7 @@ function drawDebris(
   cy: number,
   age: number,
   seed: number,
-) {
+): void {
   for (let i = 0; i < 6; i++) {
     const angle = (i * Math.PI) / 3 + seed * 0.7;
     const dist = 12 + age * 1.45;
@@ -100,7 +100,7 @@ function drawSingleBurst(
   maxRadius: number,
   reduced: boolean,
   seed: number,
-) {
+): void {
   if (age < 0 || age >= duration) return;
   const opacity = 1 - age / duration;
   const r = maxRadius * (reduced ? 0.55 : 0.25 + (1 - opacity) * 0.75);
@@ -121,7 +121,7 @@ function drawBursts(
   tick: number,
   sector: number,
   reduced: boolean,
-) {
+): void {
   const order = getDetonationOrder(sector);
   for (let step = 0; step < 4; step++) {
     const nodeIdx = order[step] ?? step;
@@ -174,6 +174,30 @@ function updateShadowSprite(
     .setVisible(true);
 }
 
+/** Repaint boss arrival shadow and active destruction explosions for the current frame. */
+function presentBossEffects(
+  g: Graphics,
+  shadow: Phaser.GameObjects.Image,
+  wreck: Phaser.GameObjects.Image,
+  state: {
+    tick: number;
+    sector: number;
+    status: Events["render:run"]["status"];
+    staging: BossStagingSnapshot | undefined;
+  },
+  reduced: boolean,
+): void {
+  g.clear();
+  updateShadowSprite(shadow, state.staging, reduced);
+  const exploding =
+    state.status === "destroying" && state.tick < aftermath.burstTicks;
+  wreck.setVisible(exploding);
+  if (exploding) {
+    wreck.setAlpha(Math.max(0, 1 - state.tick / aftermath.chainTicks));
+    drawBursts(g, wreck.x, wreck.y, state.tick, state.sector, reduced);
+  }
+}
+
 /** Keep boss arrival shadows and chained destruction explosions in scene space. */
 export function connectBossEffects(
   loop: EventLoop<Events>,
@@ -186,38 +210,34 @@ export function connectBossEffects(
     .image(0, 0, "boss-1")
     .setVisible(false)
     .setTint(0xc07152);
-  let tick = 0;
-  let sector = 1;
-  let status: Events["render:run"]["status"] = "playing";
-  let staging: BossStagingSnapshot | undefined;
+  const state = {
+    tick: 0,
+    sector: 1,
+    status: "playing" as Events["render:run"]["status"],
+    staging: undefined as BossStagingSnapshot | undefined,
+  };
   return combineUnsubscribes([
     loop.on("render:bossStaging", (event) => {
-      staging = event.staging;
+      state.staging = event.staging;
     }),
-    loop.on("boss:defeated", ({ x, y, sector: bossSector }) => {
-      tick = 0;
-      sector = bossSector;
+    loop.on("boss:defeated", ({ x, y, sector }) => {
+      state.tick = 0;
+      state.sector = sector;
       wreck
         .setTexture(bossTextureKey(sector))
         .setDisplaySize(bossConfig.width, bossConfig.height)
         .setPosition(x, Math.max(y, bossConfig.halfHeight));
     }),
     loop.on("move", () => {
-      if (status === "destroying" && tick < aftermath.burstTicks) tick++;
-    }),
-    loop.on("render:run", (event) => {
-      status = event.status;
-    }),
-    loop.on("present", () => {
-      g.clear();
-      updateShadowSprite(shadow, staging, reduced());
-      const exploding = status === "destroying" && tick < aftermath.burstTicks;
-      wreck.setVisible(exploding);
-      if (exploding) {
-        const fade = Math.max(0, 1 - tick / Math.max(1, aftermath.chainTicks));
-        wreck.setAlpha(fade);
-        drawBursts(g, wreck.x, wreck.y, tick, sector, reduced());
+      if (state.status === "destroying" && state.tick < aftermath.burstTicks) {
+        state.tick += 1;
       }
     }),
+    loop.on("render:run", (event) => {
+      state.status = event.status;
+    }),
+    loop.on("present", () =>
+      presentBossEffects(g, shadow, wreck, state, reduced()),
+    ),
   ]);
 }

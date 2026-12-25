@@ -145,6 +145,11 @@ export class CombatAudio {
     }
     if (this.finalBlastsPlayed.has(bossId)) return;
     this.finalBlastsPlayed.add(bossId);
+    if (import.meta.env.DEV && import.meta.env.MODE === "browser-test") {
+      document.documentElement.dataset.finalBlastCount = String(
+        this.finalBlastsPlayed.size,
+      );
+    }
     // Deep final blast paired with a decaying low rumble tail.
     this.playTone("triangle", 112 + sector * 4, 22, 0.9, 0.24);
     this.playTone("sawtooth", 64, 24, 1.05, 0.14);
@@ -162,6 +167,9 @@ export class CombatAudio {
     }
     this.activeNodes.clear();
     this.finalBlastsPlayed.clear();
+    if (import.meta.env.DEV && import.meta.env.MODE === "browser-test") {
+      document.documentElement.dataset.activeAudioNodes = "0";
+    }
   }
 
   /** Unlock sound after trusted browser input, allowing later input to retry playback. */

@@ -4,6 +4,7 @@ import { drawPlayerAuras } from "./playerAuras";
 import type Phaser from "phaser";
 import { drawSatellite } from "./satellite";
 import { satelliteConfig, playerConfig } from "../config";
+import { getSectorProgress } from "../config/sectorBounds";
 import {
   combineUnsubscribes,
   type EventLoop,
@@ -11,6 +12,7 @@ import {
 } from "../events/EventLoop";
 import type {
   BossSnapshot,
+  BossStagingSnapshot,
   EnemySnapshot,
   Events,
   PickupSnapshot,
@@ -18,13 +20,14 @@ import type {
   ProjectileSnapshot,
 } from "../events/types";
 import {
-  drawArmorPips,
   drawBossWarning,
+  drawEnemyDamage,
   drawPickupShape,
   drawProjectileShape,
 } from "./drawShapes";
 import { CombatEffects } from "./effects";
 import { MotionPreference } from "./MotionPreference";
+import { SectorPanorama } from "./SectorPanorama";
 import { ShipSprites } from "./ShipSprites";
 
 const explosionTicks = 24;
@@ -32,6 +35,7 @@ const shakeDurationTicks = 6;
 const playerHullColor = 0x72ebd9;
 const shieldBlinkPeriodTicks = 6;
 const shieldBlinkHalfPeriod = shieldBlinkPeriodTicks / 2;
+
 interface Explosion {
   readonly x: number;
   readonly y: number;
@@ -39,12 +43,14 @@ interface Explosion {
   age: number;
 }
 
-/** Paint the combat snapshots and tick-driven effects over the space backdrop. */
+/** Paint the combat snapshots, layered panoramas, and tick-driven effects. */
 export class GameRenderer {
   private readonly explosions: Explosion[] = [];
   private readonly combatEffects = new CombatEffects();
+  private readonly panorama = new SectorPanorama();
   private readonly motion = new MotionPreference();
   private paused = false;
+  private effectTick = 0;
   private shakeTicks = 0;
   private shakeAmplitudePx = 0;
   private player: PlayerSnapshot | undefined;
@@ -52,11 +58,16 @@ export class GameRenderer {
   private sector = 1;
   private satellite: Events["render:satellite"]["satellite"];
   private boss: BossSnapshot | undefined;
+  private staging: BossStagingSnapshot | undefined;
   private pickups: readonly PickupSnapshot[] = [];
   private projectiles: readonly ProjectileSnapshot[] = [];
 
   /** Subscribe to render snapshots and repaint atomically on `present`. */
-  connect(loop: EventLoop<Events>, scene: Phaser.Scene): Unsubscribe {
+  connect(
+    loop: EventLoop<Events>,
+    scene: Phaser.Scene,
+    onPanoramaY?: (y: number, progress: number) => void,
+  ): Unsubscribe {
     const margins = document.getElementById("margin-stars");
     const effects = scene.add.graphics();
     const flight = connectFlight(loop, scene, () => this.motion.reduced);
@@ -70,9 +81,14 @@ export class GameRenderer {
       this.subscribe(loop),
       connectBossEffects(loop, scene, () => this.motion.reduced),
       loop.on("present", () => {
-        if (margins)
+        if (margins) {
           margins.style.transform =
             "translateY(" + this.combatEffects.marginOffsetPx + "px)";
+        }
+        onPanoramaY?.(
+          this.panorama.backdropY(this.motion.reduced),
+          this.panorama.progress,
+        );
         this.drawFrame(scene, effects, graphics, ships, flight.launching());
       }),
       () => scene.cameras?.main?.setScroll(0, 0),
@@ -83,6 +99,13 @@ export class GameRenderer {
   private subscribe(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       this.subscribeSnapshots(loop),
+      this.subscribeEffects(loop),
+    ]);
+  }
+
+  /** Subscribe to combat bursts, muzzle flashes, shakes, and pause resets. */
+  private subscribeEffects(loop: EventLoop<Events>): Unsubscribe {
+    return combineUnsubscribes([
       loop.on("satellite:destroyed", ({ x, y, projectileId, blastRadius }) => {
         const radius =
           projectileId === undefined
@@ -126,6 +149,12 @@ export class GameRenderer {
     return combineUnsubscribes([
       loop.on("render:wave", ({ wave }) => {
         this.sector = wave.sector;
+        const progress = getSectorProgress(wave.waveNumber);
+        this.panorama.setSector(wave.sector, progress);
+        this.panorama.setTargetProgress(progress);
+      }),
+      loop.on("render:bossStaging", ({ staging }) => {
+        this.staging = staging;
       }),
       loop.on("render:satellite", ({ satellite }) => {
         this.satellite = satellite;
@@ -161,10 +190,13 @@ export class GameRenderer {
     this.shakeAmplitudePx = Math.max(this.shakeAmplitudePx, amplitudePx);
   }
 
-  /** Advance explosions, parallax stars, muzzle flash, hit sparks, and shake decay. */
+  /** Advance explosions, panorama parallax, muzzle flash, hit sparks, and shake decay. */
   private stepEffects(): void {
+    this.effectTick += 1;
     this.ageExplosions();
     this.combatEffects.tick(this.motion.reduced);
+    const bossActive = Boolean(this.boss || this.staging);
+    this.panorama.tick(bossActive, this.motion.reduced);
     if (this.shakeTicks > 0) {
       this.shakeTicks -= 1;
       if (this.shakeTicks === 0) this.shakeAmplitudePx = 0;
@@ -196,6 +228,7 @@ export class GameRenderer {
     this.applyCameraShake(scene);
     effects.clear();
     graphics.clear();
+    this.panorama.drawLayers(effects, this.motion.reduced);
     this.combatEffects.drawStars(effects);
     this.drawExplosions(effects);
     if (launching) {
@@ -214,15 +247,16 @@ export class GameRenderer {
     ships.showPlayer(this.player, this.playerOpacity());
     this.drawIndicators(graphics);
   }
-  /** Draw combat feedback above ship sprites in impact order. */
-  private drawIndicators(graphics: Phaser.GameObjects.Graphics) {
+
+  /** Draw combat feedback above ship sprites in impact order (no enemy health bars/pips). */
+  private drawIndicators(graphics: Phaser.GameObjects.Graphics): void {
     if (this.boss) {
       drawBossDamage(graphics, this.boss);
       drawBossWarning(graphics, this.boss, this.motion.reduced);
       this.combatEffects.drawBossBar(graphics, this.boss, this.motion.reduced);
     }
     for (const enemy of this.enemies) {
-      if (enemy.maxHp > 1) drawArmorPips(graphics, enemy);
+      drawEnemyDamage(graphics, enemy, this.effectTick, this.motion.reduced);
     }
     drawSatellite(graphics, this.satellite);
     for (const pickup of this.pickups) drawPickupShape(graphics, pickup);
