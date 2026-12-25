@@ -1,6 +1,6 @@
 # Space Shooter development plan
 
-**Next playable goal** — M12–M15 are delivered on `main` (see [combat difficulty spec](../specs/011-combat-difficulty.md) and [M15 balance review](balance-review-m15.md)); **M16** remains reserved for the former M12 pending its original description. The [campaign decisions](decisions/cinematic-campaign.md) supersede historical single-shot and sidebar requirements.
+**Next playable goal** — M16 starts the [arcade campaign](../specs/012-arcade-campaign.md). M12–M15 are delivered. Earlier milestone descriptions record historical behavior. The new campaign rules take precedence for future work.
 
 ## Scope and status
 
@@ -46,7 +46,7 @@ Use [progression and rewards](../specs/001-gameplay.md#approved-progression).
 
 ## M2b · Score and recover
 
-Use [scoring](../specs/006-scoring.md), [checkpoints](../specs/001-gameplay.md#approved-boss-checkpoints) and [navigation](../specs/005-ui-navigation.md).
+Use [scoring](../specs/006-scoring.md), [checkpoints](../specs/010-cinematic-campaign.md#m9) and [navigation](../specs/005-ui-navigation.md).
 
 1. **Score combat** — Display points and combo. Test two consecutive kills, a broken combo and duplicate kill events. Reconcile the displayed total against a fixed sequence.
 2. **Settle bonuses** — Settle accuracy, survival and flawless bonuses at wave end. Show breakdowns on boss results. Test zero shots, a damaged wave and repeated result events. Award each bonus once.
@@ -57,7 +57,7 @@ Use [scoring](../specs/006-scoring.md), [checkpoints](../specs/001-gameplay.md#a
 
 ## M2c · Campaign and victory
 
-1. **Build the remaining sectors** — Repeat one content task for each five-wave block ending at 10, 15, 20, 25 and 30. For each block, document the new challenge, test the boss trigger and play through from the previous [checkpoint](../specs/001-gameplay.md#approved-boss-checkpoints).
+1. **Build the remaining sectors** — Repeat one content task for each five-wave block ending at 10, 15, 20, 25 and 30. For each block, document the new challenge, test the boss trigger and play through from the previous [checkpoint](../specs/010-cinematic-campaign.md#m9).
 2. **Close the campaign** — Validate exactly six boss battles across 30 waves. Wave 30 grants the final reward, saves completion and shows victory. Test reload and simultaneous lethal damage. No path starts wave 31.
 3. **Tune difficulty** — Record deaths, clear times and missed shots by wave in playtests. Compare uninterrupted play with checkpoint restarts. Adjust spikes and replay affected sectors.
 
@@ -143,5 +143,14 @@ See [combat difficulty proposals](../specs/011-combat-difficulty.md) and [M15 ba
 1. M12 — Flanking attacks and overlapping formations (PR #25, `ce90125`).
 2. M13 — Scarcer upgrades and recovery (PR #27, `8a495aa`).
 3. M14 — Boss endurance and attack patterns (PR #29, `7cd9ab8`).
-4. M15 — Campaign balance review (current PR).
-5. M16 — Reserved for the former M12 pending its original description.
+4. M15 — Campaign balance review (PR #31, `97eb918`).
+
+## Planned arcade campaign
+
+Follow the [arcade acceptance criteria](../specs/012-arcade-campaign.md). These milestones are planned work.
+
+1. M16 — Replace checkpoints and permanent rewards with uncapped boss lives. Add button-free Enter restarts and a local high score.
+2. M17 — Expand to 84 encounters across six sectors lasting roughly three to eight minutes each. Stage empty skies, boss arrivals, chained destruction and dedicated explosion audio.
+3. M18 — Remove enemy health indicators and the boss ellipse. Illustrate pickups and scroll layered sector panoramas with reduced-motion support.
+4. M19 — Recheck full-run pacing, late-sector recovery, both outcomes and high-score persistence.
+5. M20 — Keep the former M12 last pending its original description.

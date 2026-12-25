@@ -1,5 +1,7 @@
 # Cinematic arcade campaign
 
+> The [arcade campaign](../../specs/012-arcade-campaign.md) supersedes the original checkpoint, upgrade choice and campaign pacing decisions below.
+
 Owner decisions from discovery. These describe future behavior. The [current gameplay spec](../../specs/001-gameplay.md) and [roadmap](../roadmap.md) still describe the existing build. Update the owning specs before implementing each stage.
 
 ## Accepted direction and delivery order
