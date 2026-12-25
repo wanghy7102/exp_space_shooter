@@ -14,13 +14,14 @@ export class MotionPreference {
   }
 
   /** Connect the accessible toggle and clean up when the scene is replaced. */
-  connect(button: HTMLButtonElement): Unsubscribe {
-    const sync = () =>
-      button.setAttribute("aria-pressed", String(this.reduced));
-    const toggle = (event: MouseEvent) => {
+  connect(button: HTMLElement): Unsubscribe {
+    const sync = () => {
+      button.textContent = this.reduced ? "Full motion" : "Reduce motion";
+    };
+    const toggle = () => {
       this.chosen = !this.reduced;
       sessionPreference = this.chosen;
-      if (event.detail > 0) button.blur();
+
       try {
         localStorage.setItem(storageKey, String(this.chosen));
       } catch {
@@ -28,11 +29,11 @@ export class MotionPreference {
       }
       sync();
     };
-    button.addEventListener("click", toggle);
+    button.addEventListener("toggle-setting", toggle);
     this.system.addEventListener("change", sync);
     sync();
     return () => {
-      button.removeEventListener("click", toggle);
+      button.removeEventListener("toggle-setting", toggle);
       this.system.removeEventListener("change", sync);
     };
   }

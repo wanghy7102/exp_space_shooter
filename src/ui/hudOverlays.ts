@@ -7,10 +7,7 @@ export interface OverlayElements {
   readonly finalScore: HTMLElement;
   readonly highScore: HTMLElement;
   readonly restartPrompt: HTMLElement;
-  readonly overlayActions: HTMLElement;
   readonly overlayControls: HTMLElement;
-  readonly resumeButton: HTMLButtonElement;
-  readonly titleButton: HTMLButtonElement;
 }
 
 /** Show the same keyboard-only entrance on launch and return from pause. */
@@ -21,26 +18,20 @@ export function presentTitle(elements: OverlayElements): void {
   elements.highScore.hidden = true;
   elements.restartPrompt.textContent = "PRESS ENTER TO START";
   elements.restartPrompt.hidden = false;
-  elements.overlayActions.hidden = true;
   elements.overlayControls.hidden = true;
   elements.overlay.hidden = false;
 }
 
-/** Show a pause overlay with Resume first in the keyboard order. */
+/** Show shortcuts only while paused. */
 export function presentPause(elements: OverlayElements): void {
   elements.outcome.textContent = "Paused";
   elements.detail.hidden = false;
-  elements.detail.textContent =
-    "Press Escape or choose Resume to return to combat. Returning to title ends this run.";
+  elements.detail.textContent = "PRESS ESC TO RESUME";
   elements.finalScore.hidden = true;
   elements.highScore.hidden = true;
   elements.restartPrompt.hidden = true;
-  elements.overlayActions.hidden = false;
   elements.overlayControls.hidden = false;
-  elements.resumeButton.hidden = false;
-  elements.titleButton.hidden = false;
   elements.overlay.hidden = false;
-  elements.resumeButton.focus();
 }
 
 /**
@@ -66,9 +57,6 @@ export function presentOutcomeOverlay(
   elements.highScore.dataset.newRecord = String(isNewRecord);
   elements.restartPrompt.hidden = false;
   elements.restartPrompt.textContent = "Press Enter to restart";
-  elements.overlayActions.hidden = true;
   elements.overlayControls.hidden = true;
-  elements.resumeButton.hidden = true;
-  elements.titleButton.hidden = true;
   elements.overlay.hidden = false;
 }

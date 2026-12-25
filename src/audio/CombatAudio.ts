@@ -41,17 +41,17 @@ export class CombatAudio {
   private rumblePlayedForWave = false;
 
   /** Bind user activation, mute, visibility and combat events for one scene. */
-  connect(loop: EventLoop<Events>, button: HTMLButtonElement): Unsubscribe {
+  connect(loop: EventLoop<Events>, button: HTMLElement): Unsubscribe {
     this.muted = sessionMuted ?? readStoredMute();
     this.updateButton(button);
     const activate = (event: Event) => {
       if (event.target === button) return;
       this.activate();
     };
-    const toggle = (event: MouseEvent) => {
+    const toggle = () => {
       this.muted = !this.muted;
       sessionMuted = this.muted;
-      if (event.detail > 0) button.blur();
+
       try {
         localStorage.setItem(soundPreference, this.muted ? "1" : "0");
       } catch {
@@ -64,7 +64,7 @@ export class CombatAudio {
     window.addEventListener("keydown", activate, true);
     window.addEventListener("pointerdown", activate, true);
     document.addEventListener("visibilitychange", sync);
-    button.addEventListener("click", toggle);
+    button.addEventListener("toggle-setting", toggle);
 
     return combineUnsubscribes([
       this.soundtrack.connect(loop),
@@ -73,7 +73,7 @@ export class CombatAudio {
         window.removeEventListener("keydown", activate, true);
         window.removeEventListener("pointerdown", activate, true);
         document.removeEventListener("visibilitychange", sync);
-        button.removeEventListener("click", toggle);
+        button.removeEventListener("toggle-setting", toggle);
         this.disposeNodes();
         this.soundtrack.dispose();
         void this.context?.close().catch(() => undefined);
@@ -233,8 +233,8 @@ export class CombatAudio {
     }
   }
 
-  /** Reflect the effective mute preference on the native button. */
-  private updateButton(button: HTMLButtonElement): void {
+  /** Reflect the effective mute preference on the pause prompt. */
+  private updateButton(button: HTMLElement): void {
     button.textContent = this.muted ? "Unmute audio" : "Mute audio";
   }
 

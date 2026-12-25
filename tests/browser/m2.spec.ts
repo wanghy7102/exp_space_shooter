@@ -11,6 +11,9 @@ async function countCyanBandsAbove(page: Page, maxY: number) {
   return page
     .locator("canvas")
     .evaluate((canvas: HTMLCanvasElement, cutoffY: number) => {
+      const { playerX } = JSON.parse(canvas.dataset.battleProbe ?? "{}") as {
+        playerX: number;
+      };
       const ctx = canvas.getContext("2d");
       if (!ctx) return 0;
       const { width } = canvas;
@@ -24,7 +27,12 @@ async function countCyanBandsAbove(page: Page, maxY: number) {
       let inBand = false;
       for (let y = 0; y < Math.floor(cutoffY); y++) {
         let rowHasShot = false;
-        for (let x = 0; x < width; x++) {
+        // Restrict the search to the fighter lane so the cyan planet rim cannot count as a ship or bolt.
+        for (
+          let x = Math.max(0, Math.round(playerX) - 6);
+          x < Math.min(width, Math.round(playerX) + 7);
+          x++
+        ) {
           const i = (y * width + x) * 4;
           const r = data[i] ?? 0;
           const g = data[i + 1] ?? 0;
@@ -52,12 +60,20 @@ async function countCyanBandsAbove(page: Page, maxY: number) {
 /** Find the top Y coordinate of the player ship hull on the canvas. */
 async function readPlayerTopY(page: Page) {
   return page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const { playerX } = JSON.parse(canvas.dataset.battleProbe ?? "{}") as {
+      playerX: number;
+    };
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     const { width, height } = canvas;
     const data = ctx.getImageData(0, 0, width, height).data;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
+    for (let y = Math.floor(height * 0.7); y < height; y++) {
+      // Restrict the search to the fighter lane so the cyan planet rim cannot count as a ship or bolt.
+      for (
+        let x = Math.max(0, Math.round(playerX) - 6);
+        x < Math.min(width, Math.round(playerX) + 7);
+        x++
+      ) {
         const i = (y * width + x) * 4;
         const r = data[i] ?? 0;
         const g = data[i + 1] ?? 0;

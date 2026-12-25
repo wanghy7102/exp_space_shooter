@@ -281,7 +281,7 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await page.keyboard.down("ArrowLeft");
     await page.keyboard.press("Escape");
     await expect(status).toHaveText("paused");
-    await page.getByTestId("title-button").click();
+    await page.keyboard.press("t");
     await expect(status).toHaveText("title");
     await startCampaign(page);
     await expect(status).toHaveText("playing");

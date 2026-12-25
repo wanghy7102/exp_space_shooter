@@ -30,15 +30,6 @@ export interface HudCallbacks {
 
 const lifeAwardHighlightTicks = 90;
 
-/** Bind a native button action and return its cleanup. */
-function bindAction(
-  button: HTMLButtonElement,
-  action: () => void,
-): Unsubscribe {
-  button.addEventListener("click", action);
-  return () => button.removeEventListener("click", action);
-}
-
 /**
  * Mirror live campaign state, uncapped lives with extra-life award highlight,
  * score, local high score, boss health/warning, and title/pause/result overlays.
@@ -62,13 +53,30 @@ export class HudAdapter {
     const elements = queryHudElements();
     if (!elements) return () => undefined;
 
+    const shortcuts = (event: KeyboardEvent) => {
+      if (
+        !this.paused ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return;
+      if (event.code === "KeyT") callbacks.onTitle();
+      if (event.code === "KeyM")
+        document
+          .getElementById("sound-toggle")
+          ?.dispatchEvent(new Event("toggle-setting"));
+      if (event.code === "KeyR")
+        document
+          .getElementById("motion-toggle")
+          ?.dispatchEvent(new Event("toggle-setting"));
+    };
+    window.addEventListener("keydown", shortcuts);
     this.resetOverlay(elements);
     return combineUnsubscribes([
       this.subscribeEvents(loop, elements, callbacks),
-      bindAction(elements.titleButton, callbacks.onTitle),
-      bindAction(elements.resumeButton, () =>
-        loop.emit({ type: "run:togglePause" }),
-      ),
+      () => window.removeEventListener("keydown", shortcuts),
       () => this.resetOverlay(elements),
     ]);
   }
@@ -158,10 +166,7 @@ export class HudAdapter {
     elements.finalScore.hidden = true;
     elements.highScore.hidden = true;
     elements.restartPrompt.hidden = true;
-    elements.overlayActions.hidden = false;
     elements.overlayControls.hidden = false;
-    elements.resumeButton.hidden = true;
-    elements.titleButton.hidden = true;
     this.setText("status", elements.runStatus, "playing");
   }
 
