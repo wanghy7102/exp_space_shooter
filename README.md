@@ -2,7 +2,7 @@
 
 Vertical arcade space shooter featuring an 84-wave escalating campaign across six sectors (78 regular encounters and 6 staged boss battles on waves 9, 20, 33, 48, 65, and 84), five cannon stages, shield, overcharge, missile and blast pickups with illustrated equipment silhouettes, uncapped automatic extra lives after each boss, kill/combo/performance scoring with dedicated local high-score persistence, button-free Game Over/Victory screens with fresh `Enter` restart, layered scrolling deep-space panoramas with sector-specific hazards and faction art, hybrid orchestral/electronic soundtrack with Web Audio combat and boss destruction cues, and full keyboard navigation, pause/resume, mute, and reduced-motion settings.
 
-Steer with WASD or the arrow keys. Hold Space to fire. Press Escape to pause and access audio and motion settings. Press `Enter` on Game Over or Victory to restart from the beginning. See the [arcade campaign spec](specs/012-arcade-campaign.md) and [roadmap](docs/roadmap.md) for current scope.
+Press Enter to start. The local leaderboard keeps your ten best completed runs and highlights the current result when it qualifies. Steer with WASD or the arrow keys. Hold Space to fire. Press Escape to pause and access audio and motion settings. Press `Enter` on Game Over or Victory to restart from the beginning. See the [arcade campaign spec](specs/012-arcade-campaign.md) and [roadmap](docs/roadmap.md) for current scope.
 
 Move or fire to skip the two-second launch. Opening hints fade on their own, and reduced motion keeps the launch and sector panoramas still.
 

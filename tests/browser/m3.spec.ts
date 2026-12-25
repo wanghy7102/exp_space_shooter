@@ -88,11 +88,12 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   await expect(root).toHaveAttribute("data-oscillators", "1");
 
   await page.reload();
+  await startCampaign(page);
+  await page.keyboard.press("Escape");
   const unmute = page.getByRole("button", { name: "Unmute audio" });
   await expect(unmute).toBeVisible();
   await unmute.click();
-  await page.getByRole("button", { name: "New Campaign" }).focus();
-  await startCampaign(page);
+  await page.keyboard.press("Escape");
   await expect
     .poll(() =>
       soundtrack.evaluate((track: HTMLAudioElement) => track.currentTime),

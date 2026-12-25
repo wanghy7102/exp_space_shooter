@@ -19,8 +19,12 @@ import {
   presentTitle,
 } from "./hudOverlays";
 
+import { showLeaderboard } from "./EndLeaderboard";
 export interface HudCallbacks {
-  readonly onNewCampaign: () => void;
+  readonly finishRun: (score: number) => {
+    rank: number | null;
+    scores: readonly number[];
+  };
   readonly onTitle: () => void;
 }
 
@@ -60,8 +64,7 @@ export class HudAdapter {
 
     this.resetOverlay(elements);
     return combineUnsubscribes([
-      this.subscribeEvents(loop, elements),
-      bindAction(elements.retryButton, callbacks.onNewCampaign),
+      this.subscribeEvents(loop, elements, callbacks),
       bindAction(elements.titleButton, callbacks.onTitle),
       bindAction(elements.resumeButton, () =>
         loop.emit({ type: "run:togglePause" }),
@@ -74,6 +77,7 @@ export class HudAdapter {
   private subscribeEvents(
     loop: EventLoop<Events>,
     elements: HudElements,
+    callbacks: HudCallbacks,
   ): Unsubscribe {
     return combineUnsubscribes([
       this.subscribeSnapshots(loop),
@@ -92,9 +96,11 @@ export class HudAdapter {
         this.resetOverlay(elements);
         if (paused) presentPause(elements);
       }),
-      loop.on("run:ended", ({ outcome }) =>
-        this.showOutcome(elements, outcome),
-      ),
+      loop.on("run:ended", ({ outcome }) => {
+        this.showOutcome(elements, outcome);
+        const { scores, rank } = callbacks.finishRun(this.latestScore);
+        showLeaderboard(elements.restartPrompt, scores, rank);
+      }),
     ]);
   }
 
@@ -146,6 +152,7 @@ export class HudAdapter {
 
   /** Hide the overlay and restore active-play defaults. */
   private resetOverlay(elements: HudElements): void {
+    elements.overlay.querySelector(".leaderboard")?.remove();
     this.titleShown = false;
     elements.overlay.hidden = true;
     elements.finalScore.hidden = true;
@@ -153,7 +160,6 @@ export class HudAdapter {
     elements.restartPrompt.hidden = true;
     elements.overlayActions.hidden = false;
     elements.overlayControls.hidden = false;
-    elements.retryButton.hidden = false;
     elements.resumeButton.hidden = true;
     elements.titleButton.hidden = true;
     this.setText("status", elements.runStatus, "playing");

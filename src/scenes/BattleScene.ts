@@ -72,10 +72,17 @@ function wireAdapters(
   loop: EventLoop<Events>,
   scene: Phaser.Scene,
   backdrop: Phaser.GameObjects.Image,
+  storage: HighScoreStorage,
+  atTitle: boolean,
   restartWith: (mode: NonNullable<SceneStartData["mode"]>) => void,
 ) {
   return [
-    new KeyboardAdapter().connect(loop, () => restartWith("new"), window),
+    new KeyboardAdapter().connect(
+      loop,
+      () => restartWith("new"),
+      window,
+      atTitle,
+    ),
     connectCombatAudio(loop),
     connectNavigation(loop),
     new GameRenderer().connect(loop, scene, (y, progress) => {
@@ -86,7 +93,10 @@ function wireAdapters(
       }
     }),
     new HudAdapter().connect(loop, {
-      onNewCampaign: () => restartWith("new"),
+      finishRun: (score) => {
+        const rank = storage.recordScore(score);
+        return { rank, scores: storage.loadLeaderboard() };
+      },
       onTitle: () => restartWith("title"),
     }),
     loop.on("run:ended", () => {
@@ -131,7 +141,14 @@ export class BattleScene extends Phaser.Scene {
         this.highScoreStorage,
         data?.mode === "new",
       ),
-      ...wireAdapters(loop, this, backdrop, restartWith),
+      ...wireAdapters(
+        loop,
+        this,
+        backdrop,
+        this.highScoreStorage,
+        start.initialStatus === "title",
+        restartWith,
+      ),
     ]);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);

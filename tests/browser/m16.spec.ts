@@ -24,6 +24,7 @@ test("M16: shows zero focusable controls on Game Over, ignores held/other keys, 
     .locator('[data-testid="run-overlay"] button:visible')
     .count();
   expect(visibleButtons).toBe(0);
+  await expect(page.locator(".leaderboard li strong")).toHaveText(["3200"]);
   await expect(page.getByTestId("final-score")).toHaveText("Score: 3200");
   await expect(page.getByTestId("high-score")).toHaveText("New Best: 3200");
   await expect(page.getByTestId("restart-prompt")).toHaveText(

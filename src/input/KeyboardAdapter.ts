@@ -54,7 +54,7 @@ interface KeyboardState {
   readonly heldCodes: Set<string>;
   fireHeld: boolean;
   enterHeld: boolean;
-  outcomeActive: boolean;
+  awaitingEnter: boolean;
   paused: boolean;
   lastX: AxisInput;
   lastY: AxisInput;
@@ -94,8 +94,8 @@ function suppressRepeatedKey(event: KeyboardEvent): boolean {
   return true;
 }
 
-/** Handle a fresh Enter press on Game Over / Victory and ignore all other input. */
-function handleOutcomeKey(
+/** Handle a fresh Enter press on title, Game Over or Victory and ignore all other input. */
+function handleStartKey(
   event: KeyboardEvent,
   state: KeyboardState,
   isEnter: boolean,
@@ -104,7 +104,7 @@ function handleOutcomeKey(
 ): void {
   if (isEnter && !wasEnterHeld) {
     event.preventDefault();
-    state.outcomeActive = false;
+    state.awaitingEnter = false;
     onRestart();
   }
 }
@@ -122,8 +122,8 @@ function processKeyDown(
   if (isEnter) state.enterHeld = true;
   if (state.paused) return;
 
-  if (state.outcomeActive) {
-    handleOutcomeKey(event, state, isEnter, wasEnterHeld, onRestart);
+  if (state.awaitingEnter) {
+    handleStartKey(event, state, isEnter, wasEnterHeld, onRestart);
     return;
   }
   handleActiveKey(event, loop, state);
@@ -204,7 +204,7 @@ function bindInputState(
     }),
     loop.on("run:ended", () => {
       // Preserve enterHeld so an Enter key held across the transition cannot auto-restart.
-      state.outcomeActive = true;
+      state.awaitingEnter = true;
       clearHeldInputs();
     }),
     loop.on("boss:aftermath", () => {
@@ -217,7 +217,7 @@ function bindInputState(
     }),
     loop.on("wave:start", ({ seamless }) => {
       if (seamless) return;
-      state.outcomeActive = false;
+      state.awaitingEnter = false;
       clearHeldInputs();
     }),
   ]);
@@ -226,7 +226,7 @@ function bindInputState(
 /**
  * Translate keyboard input into `input:move` and non-repeating `input:fire`
  * events, clear held keys on focus loss or transitions, and require a fresh
- * Enter keydown to restart from Game Over or Victory.
+ * Enter keydown to start from title or restart from Game Over or Victory.
  */
 export class KeyboardAdapter {
   /** Attach window keyboard and blur listeners and return a full cleanup handle. */
@@ -234,13 +234,13 @@ export class KeyboardAdapter {
     loop: EventLoop<Events>,
     onRestart: () => void,
     target: Window = window,
-    initiallyEnded = false,
+    awaitingEnter = false,
   ): Unsubscribe {
     const state: KeyboardState = {
       heldCodes: new Set<string>(),
       fireHeld: false,
       enterHeld: false,
-      outcomeActive: initiallyEnded,
+      awaitingEnter,
       paused: false,
       lastX: 0,
       lastY: 0,

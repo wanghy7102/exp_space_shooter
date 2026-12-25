@@ -7,6 +7,9 @@ import type { Events } from "../events/types";
 
 export const highScoreStorageKey = "space-shooter:high-score:v1";
 
+export const leaderboardStorageKey = "space-shooter:leaderboard:v1";
+const leaderboardLimit = 10;
+
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -34,6 +37,7 @@ function defaultStorage(): StorageLike | undefined {
  */
 export class HighScoreStorage {
   private inMemoryBest = 0;
+  private leaderboard?: number[];
   private readonly storage: StorageLike | undefined;
 
   /** Bind to an injected storage backend (used in tests) or browser `localStorage`. */
@@ -41,25 +45,72 @@ export class HighScoreStorage {
     this.storage = storage === null ? undefined : (storage ?? defaultStorage());
   }
 
-  /** Read and validate the persisted local high score, defaulting to in-memory best (0 initially). */
-  load(): number {
-    if (!this.storage) return this.inMemoryBest;
-    let raw: string | null;
+  /** Read JSON defensively. Private browsing and invalid JSON must not stop play. */
+  private read(key: string): unknown {
     try {
-      raw = this.storage.getItem(highScoreStorageKey);
+      const raw = this.storage?.getItem(key);
+      return raw ? JSON.parse(raw) : undefined;
     } catch {
-      return this.inMemoryBest;
+      return undefined;
     }
-    if (raw === null) return this.inMemoryBest;
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (isValidHighScore(parsed) && parsed > this.inMemoryBest) {
-        this.inMemoryBest = parsed;
-      }
-    } catch {
-      // Ignore malformed data and preserve the current in-memory best.
+  }
+
+  /** Seed both score views before the first run can replace the legacy best. */
+  load(): number {
+    const best = this.read(highScoreStorageKey);
+    if (isValidHighScore(best))
+      this.inMemoryBest = Math.max(best, this.inMemoryBest);
+    if (!this.leaderboard) {
+      const saved = this.read(leaderboardStorageKey);
+      const scores = Array.isArray(saved) ? saved.filter(isValidHighScore) : [];
+      scores.sort((a, b) => b - a);
+      // Import a pre-leaderboard record once, without duplicating an existing entry.
+      if (this.inMemoryBest > (scores[0] ?? 0))
+        scores.unshift(this.inMemoryBest);
+      this.leaderboard = scores.slice(0, leaderboardLimit);
+      this.inMemoryBest = Math.max(this.inMemoryBest, this.leaderboard[0] ?? 0);
     }
     return this.inMemoryBest;
+  }
+
+  /** Return a detached ranking that remains available when storage is blocked. */
+  loadLeaderboard(): readonly number[] {
+    if (!this.leaderboard) this.load();
+    return this.leaderboard?.slice() ?? [];
+  }
+
+  /** Insert one completed run after existing ties; return its one-based rank if placed. */
+  recordScore(score: number): number | null {
+    if (!isValidHighScore(score)) return null;
+    const scores = [...this.loadLeaderboard()];
+    // A second tab may have completed runs since this one loaded. Match ties
+    // individually to preserve both stored history and unsaved session scores.
+    const saved = this.read(leaderboardStorageKey);
+    if (Array.isArray(saved)) {
+      const unmatched = scores.slice();
+      for (const value of saved.filter(isValidHighScore)) {
+        const match = unmatched.indexOf(value);
+        if (match < 0) scores.push(value);
+        else unmatched.splice(match, 1);
+      }
+      scores.sort((a, b) => b - a);
+      this.leaderboard = scores.slice(0, leaderboardLimit);
+    }
+    const index = scores.findIndex((value) => score > value);
+    const position = index < 0 ? scores.length : index;
+    if (position >= leaderboardLimit) return null;
+    scores.splice(position, 0, score);
+    this.leaderboard = scores.slice(0, leaderboardLimit);
+    this.persist(score);
+    try {
+      this.storage?.setItem(
+        leaderboardStorageKey,
+        JSON.stringify(this.leaderboard),
+      );
+    } catch {
+      // Keep all qualifying runs for this session even when quota is exhausted.
+    }
+    return position + 1;
   }
 
   /** Subscribe to `highScore:save` and persist strictly higher records safely. */

@@ -63,6 +63,73 @@
         hidden
       >
         <h2 data-testid="run-outcome" id="overlay-heading">Space Shooter</h2>
+        <div class="title-art" aria-hidden="true">
+          <svg viewBox="0 0 458 117" class="wordmark" fill-rule="evenodd">
+            <defs>
+              <linearGradient id="alloy" x2="0" y2="1">
+                <stop stop-color="#ffffff" />
+                <stop offset=".56" stop-color="#c9edff" />
+                <stop offset=".59" stop-color="#8cbbdf" />
+                <stop offset="1" stop-color="#f4ffff" />
+              </linearGradient>
+              <linearGradient id="ice" x2="0" y2="1">
+                <stop stop-color="#d5ffff" />
+                <stop offset=".55" stop-color="#63f3ff" />
+                <stop offset="1" stop-color="#30a5f9" />
+              </linearGradient>
+              <path
+                id="letter-s"
+                d="M56 0H10L0 10V25L9 33H40V40H0V52H47L56 43V28L47 20H16V12H56Z"
+              />
+              <path id="letter-e" d="M55 0H0V52H55V40H16V32H49V20H16V12H55Z" />
+              <path
+                id="letter-o"
+                d="M10 0H46L56 10V42L46 52H10L0 42V10ZM16 13V39H40V13Z"
+              />
+            </defs>
+            <g transform="translate(27 2) skewX(-10)">
+              <g transform="translate(32 0) scale(1.12 1)" fill="url(#alloy)">
+                <use href="#letter-s" />
+                <path
+                  transform="translate(63)"
+                  d="M0 0H47L56 9V28L47 37H16V52H0ZM16 12V25H40V12Z"
+                />
+                <path
+                  transform="translate(120)"
+                  d="M0 52L24 0H43L67 52H49L45 43H21L17 52ZM26 32H40L33 15Z"
+                />
+                <path
+                  transform="translate(191)"
+                  d="M56 0H10L0 10V42L10 52H56V39H16V13H56Z"
+                />
+                <use href="#letter-e" x="254" />
+              </g>
+              <g transform="translate(0 60)" fill="url(#ice)">
+                <use href="#letter-s" />
+                <path
+                  transform="translate(63)"
+                  d="M0 0H16V19H40V0H56V52H40V33H16V52H0Z"
+                />
+                <use href="#letter-o" x="126" />
+                <use href="#letter-o" x="189" />
+                <path
+                  transform="translate(251)"
+                  d="M0 0H56V13H36V52H20V13H0Z"
+                />
+                <use href="#letter-e" x="313" />
+                <path
+                  transform="translate(375)"
+                  d="M0 0H47L56 9V27L46 35L60 52H40L28 36H16V52H0ZM16 12V24H40V12Z"
+                />
+              </g>
+            </g>
+          </svg>
+          <div class="squadron">
+            <div class="fighter wing-left"></div>
+            <div class="fighter lead"></div>
+            <div class="fighter wing-right"></div>
+          </div>
+        </div>
         <p data-testid="run-detail"></p>
         <p class="final-score" data-testid="final-score" hidden></p>
         <p class="high-score" data-testid="high-score" hidden></p>
@@ -76,7 +143,6 @@
           <button type="button" data-testid="title-button" hidden>
             Return to Title
           </button>
-          <button type="button" data-testid="retry-button">New Campaign</button>
         </div>
         <p class="controls" data-testid="overlay-controls">
           <span>WASD / Arrows · Move</span>

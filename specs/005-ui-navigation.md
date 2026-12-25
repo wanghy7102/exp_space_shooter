@@ -2,9 +2,9 @@
 
 ## Arcade navigation
 
-Launch to the title, even with old saves. New Campaign starts the skippable departure. Ordinary encounters advance silently. Boss victories award a life and advance automatically after destruction. Keep Return to Title available from pause.
+Launch to the title, even with old saves. Show only the logo, ship art and **Press Enter to start**. Enter starts the skippable departure. Ordinary encounters advance silently. Boss victories award a life and advance automatically after destruction. Keep Return to Title available from pause.
 
-At zero lives or after the sixth boss, show only Game Over or Victory, score, high score and **Press Enter to restart** inside the field. Remove buttons, hidden focus targets and menus from both outcomes. Follow the [restart rules](004-input-controls.md#arcade-restart).
+At zero lives or after the sixth boss, show only Game Over or Victory, score, high score, ten highest local scores in descending order and **Press Enter to restart** inside the field. Remove buttons, hidden focus targets and menus from both outcomes. Follow the [restart rules](004-input-controls.md#arcade-restart).
 
 ## Pause and accessibility
 
