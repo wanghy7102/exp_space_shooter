@@ -1,3 +1,5 @@
+> **Note (M16–M19):** This document records the historical M5 release candidate baseline. Current `main` implements the 84-wave [arcade campaign](../specs/012-arcade-campaign.md) with uncapped boss extra lives, button-free `Enter` restarts, dedicated local high-score persistence (`space-shooter:high-score:v1`), boss arrival staging and chained destruction, illustrated equipment pickups, and scrolling 720×960 sector panoramas (see [M19 balance review](balance-review-m19.md)).
+
 # Release Candidate Notes (M5)
 
 Status: **Prepared for owner sign-off.** Do not tag or publish until the owner approves the release version and external publication.

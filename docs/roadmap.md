@@ -1,6 +1,6 @@
 # Space Shooter development plan
 
-**Next playable goal** — M16 starts the [arcade campaign](../specs/012-arcade-campaign.md). M12–M15 are delivered. Earlier milestone descriptions record historical behavior. The new campaign rules take precedence for future work.
+**Next playable goal** — **M16–M19** of the [arcade campaign](../specs/012-arcade-campaign.md) are delivered on `main` (see [M19 balance review](balance-review-m19.md)); **M20** remains reserved for the former M12 pending its original description. Earlier milestone descriptions record historical behavior.
 
 ## Scope and status
 
@@ -145,12 +145,12 @@ See [combat difficulty proposals](../specs/011-combat-difficulty.md) and [M15 ba
 3. M14 — Boss endurance and attack patterns (PR #29, `7cd9ab8`).
 4. M15 — Campaign balance review (PR #31, `97eb918`).
 
-## Planned arcade campaign
+## Arcade campaign (M16–M19 delivered)
 
-Follow the [arcade acceptance criteria](../specs/012-arcade-campaign.md). These milestones are planned work.
+Follow the [arcade acceptance criteria](../specs/012-arcade-campaign.md) and [M19 balance review](balance-review-m19.md).
 
-1. M16 — Replace checkpoints and permanent rewards with uncapped boss lives. Add button-free Enter restarts and a local high score.
-2. M17 — Expand to 84 encounters across six sectors lasting roughly three to eight minutes each. Stage empty skies, boss arrivals, chained destruction and dedicated explosion audio.
-3. M18 — Remove enemy health indicators and the boss ellipse. Illustrate pickups and scroll layered sector panoramas with reduced-motion support.
-4. M19 — Recheck full-run pacing, late-sector recovery, both outcomes and high-score persistence.
+1. M16 — Replaced checkpoints and permanent rewards with uncapped boss lives, button-free fresh-Enter restarts, and local high score persistence (PR #35, `9622cfc`).
+2. M17 — Expanded to 84 encounters (78 regular + 6 bosses on waves 9, 20, 33, 48, 65, 84) with 8-second boss arrival staging, sector-varied chained destruction, and dedicated boss audio (PR #37, `d873d7e`).
+3. M18 — Removed enemy armor pips and the boss shield ellipse, added hull damage visuals and fixed protection lights, illustrated all 5 pickups, and added layered scrolling 720×960 sector panoramas (PR #39, `e80eb30`).
+4. M19 — Completed full 84-wave unaccelerated balance review, docs refresh, and packaged verification (current PR).
 5. M20 — Keep the former M12 last pending its original description.
