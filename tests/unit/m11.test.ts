@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { selectMix } from "../../src/audio/Soundtrack";
-import {
-  computePlayerStats,
-  getRewardModule,
-  rewardModules,
-  upgradeNames,
-  type UpgradeId,
-} from "../../src/config/campaign";
+import { computePlayerStats } from "../../src/config/campaign";
 import { getHazardSpec, type HazardKind } from "../../src/config/hazards";
 import { getSectorTheme } from "../../src/config/sectorThemes";
 import { createTestWorld } from "../helpers/world";
@@ -60,7 +54,6 @@ describe("M11 multi-sector interactive hazards", () => {
     bounceWorld.loop.on("render:satellite", ({ satellite }) => {
       if (satellite && satellite.warningTicks === 0) xs.push(satellite.x);
     });
-    // Start near the right edge moving right (x >= 240 bounces left, so start at x=235 moving right).
     bounceWorld.loop.emit({
       type: "satellite:incoming",
       x: 235,
@@ -113,7 +106,6 @@ describe("M11 multi-sector interactive hazards", () => {
       world.loop.emit({ type: "run:togglePause" });
       world.stepTicks(1);
 
-      // First 1-damage shot weakens the armored hazard without detonating it.
       world.loop.emit({
         type: "projectile:spawn",
         owner: "player",
@@ -128,7 +120,6 @@ describe("M11 multi-sector interactive hazards", () => {
       expect(currentSat?.hp).toBe(1);
       expect(destroyedCount).toBe(0);
 
-      // Second 1-damage shot detonates it, hits the nearby enemy, and spares the player.
       world.loop.emit({
         type: "projectile:spawn",
         owner: "player",
@@ -187,7 +178,6 @@ describe("M11 multi-sector adaptive soundtrack", () => {
     expect(selectMix(false, 5, 1, 1, 1)).toEqual({ volume: 0.43, rate: 1.1 });
     expect(selectMix(false, 5, 1, 3, 1)).toEqual({ volume: 0.46, rate: 1.15 });
     expect(selectMix(false, 6, 2, 0, 1)).toEqual({ volume: 0.26, rate: 0.97 });
-    // Even with multiple enemies already entering on wave 6, arrival mix holds.
     expect(selectMix(false, 6, 2, 0, 4)).toEqual({ volume: 0.26, rate: 0.97 });
   });
 
@@ -218,36 +208,11 @@ describe("M11 multi-sector adaptive soundtrack", () => {
   });
 });
 
-describe("M11 architectural fixes", () => {
-  it("keys rewardModules by track ID and provides names for all 16 upgrades", () => {
-    expect(getRewardModule("damage").label).toBe("DAMAGE");
-    expect(getRewardModule("shield").label).toBe("SHIELD");
-    expect(getRewardModule("speed").label).toBe("SPEED");
-
-    const allIds: UpgradeId[] = [
-      ...rewardModules.flatMap((module) => [...module.tiers]),
-      "vanguard-emblem",
-    ];
-    expect(allIds).toHaveLength(16);
-    for (const id of allIds) {
-      expect(upgradeNames[id]).toBeTruthy();
-      expect(upgradeNames[id]).not.toBe(id);
-    }
-  });
-
-  it("derives piercing, half-width, and thruster boost from tier counts", () => {
-    const highDamage = computePlayerStats(
-      ["plasma-core-4", "plasma-core-5"],
-      false,
-    );
-    expect(highDamage.piercingShots).toBe(true);
-    expect(highDamage.shotHalfWidth).toBeGreaterThan(3);
-
-    const highSpeed = computePlayerStats(["thruster-2"], false);
-    expect(highSpeed.hasThrusterBoost).toBe(true);
-
-    const highShield = computePlayerStats(["aegis-2"], false);
-    expect(highShield.hasBossEntryShield).toBe(true);
+describe("M11/M16 player stats and boss sector metadata", () => {
+  it("computes base stats with temporary overcharge bonus only", () => {
+    expect(computePlayerStats(false).shotDamage).toBe(1);
+    expect(computePlayerStats(true).shotDamage).toBe(2);
+    expect(computePlayerStats(false).piercingShots).toBe(false);
   });
 
   it("includes sector on boss:defeated and marks boss collider isBoss", () => {

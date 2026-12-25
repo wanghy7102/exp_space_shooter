@@ -16,10 +16,7 @@ import {
 import { GameRenderer } from "../rendering/GameRenderer";
 import { connectBattleProbe } from "../rendering/BattleProbe";
 import { preloadShipSprites } from "../rendering/ShipSprites";
-import {
-  CheckpointStorage,
-  type CheckpointLoadResult,
-} from "../storage/CheckpointStorage";
+import { HighScoreStorage } from "../storage/HighScoreStorage";
 import { HudAdapter } from "../ui/HudAdapter";
 import {
   resolveStartConfig,
@@ -31,8 +28,8 @@ import {
 function wireDomain(
   loop: EventLoop<Events>,
   start: StartConfig,
-  loadResult: CheckpointLoadResult,
-  storage: CheckpointStorage,
+  initialHighScore: number,
+  storage: HighScoreStorage,
   launch: boolean,
 ) {
   return connectDomainWorld(loop, {
@@ -40,10 +37,8 @@ function wireDomain(
     initialStatus: start.initialStatus,
     initialLives: start.initialLives,
     initialScore: start.initialScore,
-    initialUpgrades: start.initialUpgrades,
+    initialHighScore,
     initialWeaponLevel: start.initialWeaponLevel,
-    initialCheckpoint: loadResult.checkpoint,
-    initialStorageError: loadResult.error,
     launch,
     storageConnector: (eventLoop) => storage.connect(eventLoop),
   });
@@ -62,92 +57,46 @@ function fixtureSearch(): string {
     : "";
 }
 
-/** Confirm before resetting a multi-wave run or replacing an unfinished checkpoint. */
-function confirmNewCampaign(
-  storage: CheckpointStorage,
-  confirmWaveReset: boolean,
-): boolean {
-  const checkpoint = storage.load().checkpoint;
-  if (checkpoint && !checkpoint.campaignCompleted) {
-    return window.confirm(
-      "Start a new campaign? Defeating its first boss will replace your saved checkpoint.",
-    );
-  }
-  if (confirmWaveReset) {
-    return window.confirm(
-      "Restart the campaign? Your current run progress and score will be lost.",
-    );
-  }
-  return true;
-}
-
-/** Schedule at most one scene replacement and protect active runs and unfinished saves. */
-function createRestart(
-  scene: Phaser.Scenes.ScenePlugin,
-  storage: CheckpointStorage,
-  shouldConfirmWaveReset: () => boolean,
-) {
+/** Schedule at most one scene replacement for a fresh restart or title return. */
+function createRestart(scene: Phaser.Scenes.ScenePlugin) {
   let restarting = false;
   return (mode: NonNullable<SceneStartData["mode"]>): void => {
-    if (
-      restarting ||
-      (mode === "new" && !confirmNewCampaign(storage, shouldConfirmWaveReset()))
-    ) {
-      return;
-    }
+    if (restarting) return;
     restarting = true;
     scene.restart({ mode });
   };
-}
-
-/** Track current wave and status so Restart Wave 1 confirms on multi-wave runs. */
-function trackWaveResetState(loop: EventLoop<Events>, start: StartConfig) {
-  let latestWave = start.startWave;
-  let latestStatus = start.initialStatus;
-  const unsub = combineUnsubscribes([
-    loop.on("render:wave", ({ wave }) => {
-      latestWave = wave.waveNumber;
-    }),
-    loop.on("render:run", ({ status }) => {
-      latestStatus = status;
-    }),
-  ]);
-  const shouldConfirmWaveReset = (): boolean =>
-    latestWave > 1 && latestStatus === "playing";
-  return { unsub, shouldConfirmWaveReset };
 }
 
 /** Wire input, audio, navigation, renderer, and HUD adapters for one scene run. */
 function wireAdapters(
   loop: EventLoop<Events>,
   scene: Phaser.Scene,
-  start: StartConfig,
   restartWith: (mode: NonNullable<SceneStartData["mode"]>) => void,
 ) {
   return [
-    new KeyboardAdapter().connect(
-      loop,
-      () => restartWith("new"),
-      window,
-      start.initialStatus !== "playing",
-    ),
+    new KeyboardAdapter().connect(loop, () => restartWith("new"), window),
     connectCombatAudio(loop),
     connectNavigation(loop),
     new GameRenderer().connect(loop, scene),
     new HudAdapter().connect(loop, {
-      onRetry: () => restartWith("new"),
-      onContinue: () => restartWith("continue"),
+      onNewCampaign: () => restartWith("new"),
       onTitle: () => restartWith("title"),
+    }),
+    loop.on("run:ended", () => {
+      // Focus the playfield so end-screen Enter restarts cleanly with zero buttons.
+      document.querySelector<HTMLElement>("#playfield")?.focus();
     }),
   ];
 }
 
 /**
- * Wire one fresh campaign simulation, storage adapter, renderer, keyboard
- * adapter, and HUD per scene start, disposing every subscription on shutdown.
+ * Wire one fresh campaign simulation, local high-score adapter, renderer,
+ * keyboard adapter, and HUD per scene start, disposing subscriptions on shutdown.
  */
 export class BattleScene extends Phaser.Scene {
   private session?: GameSession;
+  // Retain across scene restarts so blocked-storage sessions keep their in-memory best.
+  private readonly highScoreStorage = new HighScoreStorage();
 
   /** Load the sector backdrops and ship artwork before the campaign scene starts. */
   preload(): void {
@@ -159,19 +108,9 @@ export class BattleScene extends Phaser.Scene {
   create(data?: SceneStartData): void {
     const loop = new EventLoop<Events>();
     this.session = new GameSession(loop);
-    const storage = new CheckpointStorage();
-    const loadResult = storage.load();
-    const start = resolveStartConfig(
-      data?.mode,
-      loadResult.checkpoint,
-      fixtureSearch(),
-    );
-    const resetState = trackWaveResetState(loop, start);
-    const restartWith = createRestart(
-      this.scene,
-      storage,
-      resetState.shouldConfirmWaveReset,
-    );
+    const initialHighScore = this.highScoreStorage.load();
+    const start = resolveStartConfig(data?.mode, fixtureSearch());
+    const restartWith = createRestart(this.scene);
 
     const initialSector = Math.ceil(
       start.startWave / campaignConfig.bossInterval,
@@ -180,9 +119,14 @@ export class BattleScene extends Phaser.Scene {
     const disconnect = combineUnsubscribes([
       connectBattleProbe(loop, this.game.canvas),
       this.connectBackdrop(loop, backdrop, initialSector),
-      wireDomain(loop, start, loadResult, storage, data?.mode === "new"),
-      resetState.unsub,
-      ...wireAdapters(loop, this, start, restartWith),
+      wireDomain(
+        loop,
+        start,
+        initialHighScore,
+        this.highScoreStorage,
+        data?.mode === "new",
+      ),
+      ...wireAdapters(loop, this, restartWith),
     ]);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);

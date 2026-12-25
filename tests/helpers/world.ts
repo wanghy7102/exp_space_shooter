@@ -1,5 +1,5 @@
 import type { EnemySpawnSpec } from "../../src/config";
-import type { UpgradeId, WaveDefinition } from "../../src/config/campaign";
+import type { WaveDefinition } from "../../src/config/campaign";
 import {
   combineUnsubscribes,
   EventLoop,
@@ -7,8 +7,6 @@ import {
 } from "../../src/events/EventLoop";
 import type {
   BossSnapshot,
-  CheckpointRecord,
-  CheckpointSnapshot,
   EnemySnapshot,
   Events,
   PickupSnapshot,
@@ -21,9 +19,9 @@ import type {
 import { connectDomainWorld } from "../../src/game/createDomainWorld";
 import { GameSession } from "../../src/game/GameSession";
 import {
-  CheckpointStorage,
+  HighScoreStorage,
   type StorageLike,
-} from "../../src/storage/CheckpointStorage";
+} from "../../src/storage/HighScoreStorage";
 
 export interface WorldSnapshot {
   player: PlayerSnapshot | undefined;
@@ -33,7 +31,8 @@ export interface WorldSnapshot {
   projectiles: readonly ProjectileSnapshot[];
   wave: WaveSnapshot | undefined;
   score: ScoreSnapshot | undefined;
-  checkpoint: CheckpointSnapshot | undefined;
+  highScore: number;
+  isNewRecord: boolean;
   status: RunStatus;
 }
 
@@ -43,9 +42,8 @@ export interface TestWorldOptions {
   readonly customWave?: WaveDefinition;
   readonly initialLives?: number;
   readonly initialScore?: number;
+  readonly initialHighScore?: number;
   readonly initialWeaponLevel?: number;
-  readonly initialUpgrades?: readonly UpgradeId[];
-  readonly initialCheckpoint?: CheckpointRecord | null;
   readonly storage?: StorageLike | null;
 }
 
@@ -76,19 +74,17 @@ export function createTestWorld(
     projectiles: [],
     wave: undefined,
     score: undefined,
-    checkpoint: undefined,
+    highScore: 0,
+    isNewRecord: false,
     status: "playing",
   };
 
   const storage =
     options.storage !== undefined
-      ? new CheckpointStorage(options.storage)
+      ? new HighScoreStorage(options.storage)
       : undefined;
-  const loadResult = storage ? storage.load() : undefined;
-  const seedCheckpoint =
-    options.initialCheckpoint !== undefined
-      ? options.initialCheckpoint
-      : (loadResult?.checkpoint ?? null);
+  const initialHighScore = options.initialHighScore ?? storage?.load() ?? 0;
+  snapshot.highScore = initialHighScore;
 
   const subscriptions: Unsubscribe[] = [
     connectDomainWorld(loop, {
@@ -96,10 +92,8 @@ export function createTestWorld(
       initialStatus: "playing",
       initialLives: options.initialLives ?? 3,
       initialScore: options.initialScore ?? 0,
-      initialUpgrades: options.initialUpgrades ?? [],
+      initialHighScore,
       initialWeaponLevel: options.initialWeaponLevel,
-      initialCheckpoint: seedCheckpoint,
-      initialStorageError: loadResult?.error ?? null,
       schedule: options.schedule,
       customWave: options.customWave,
       storageConnector: storage
@@ -127,8 +121,9 @@ export function createTestWorld(
     loop.on("render:score", ({ score }) => {
       snapshot.score = score;
     }),
-    loop.on("render:checkpoint", ({ checkpoint }) => {
-      snapshot.checkpoint = checkpoint;
+    loop.on("render:highScore", ({ highScore, isNewRecord }) => {
+      snapshot.highScore = highScore;
+      snapshot.isNewRecord = isNewRecord;
     }),
     loop.on("render:run", ({ status }) => {
       snapshot.status = status;
@@ -151,27 +146,13 @@ export function createTestWorld(
   return { loop, session, snapshot, disconnect, stepTicks, render };
 }
 
-/** Fly into the original campaign's corresponding module after the quiet interval. */
-export function collectReward(
+/** Step through the boss destruction sequence until automatic life award completes. */
+export function finishBossAftermath(
   world: ReturnType<typeof createTestWorld>,
-  wave: number,
-) {
-  world.stepTicks(120);
-  if (wave === 30) return;
-  if (world.snapshot.status !== "choosing")
-    throw Error("Missing reward selection");
-  const direction = wave === 10 ? 1 : wave === 20 ? 0 : -1;
-  world.loop.emit({ type: "input:move", x: direction, y: 0 });
-  const start = world.snapshot.player?.x ?? 240;
-  for (
-    let i = 0;
-    direction &&
-    i < 40 &&
-    Math.abs((world.snapshot.player?.x ?? start) - start) < 142;
-    i++
-  )
+  maxTicks = 240,
+): void {
+  world.render();
+  for (let i = 0; i < maxTicks && world.snapshot.status === "destroying"; i++) {
     world.stepTicks(1);
-  world.loop.emit({ type: "input:move", x: 0, y: -1 });
-  for (let i = 0; i < 60 && world.snapshot.status === "choosing"; i++)
-    world.stepTicks(1);
+  }
 }

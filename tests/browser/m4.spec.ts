@@ -18,7 +18,7 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   await page.keyboard.press("Escape");
   await expect(status).toHaveText("paused");
   await expect(resume).toBeFocused();
-  await page.keyboard.down("Space"); // Chromium dispatches a repeat for this held key.
+  await page.keyboard.down("Space");
   await page.keyboard.up("Space");
   await expect(status).toHaveText("paused");
   const remaining = await page.getByTestId("enemies-remaining").textContent();
@@ -54,7 +54,7 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
 });
 
-test("keeps the checkpoint when starting a new campaign is canceled", async ({
+test("ignores legacy checkpoint saves on launch and opens straight to title", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -70,23 +70,11 @@ test("keeps the checkpoint when starting a new campaign is canceled", async ({
     );
   });
   await page.goto("./");
-  const status = page.getByTestId("run-status");
-  await expect(status).toHaveText("checkpoint-prompt");
-  await expect(page.getByRole("button", { name: "Continue" })).toBeFocused();
-  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("run-status")).toHaveText("title");
   await expect(
-    page.getByRole("button", { name: "New Campaign" }),
+    page.getByRole("button", { name: "New Campaign", exact: true }),
   ).toBeFocused();
-  const dismissed = page.waitForEvent("dialog").then(async (dialog) => {
-    expect(dialog.message()).toContain("replace your saved checkpoint");
-    await dialog.dismiss();
-  });
   await page.keyboard.press("Enter");
-  await dismissed;
-  await expect(status).toHaveText("checkpoint-prompt");
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Enter");
-  await expect(status).toHaveText("playing");
-  await expect(page.getByTestId("wave-number")).toHaveText("6 / 30");
-  await expect(page.getByTestId("upgrades-count")).toHaveText("1");
+  await expect(page.getByTestId("run-status")).toHaveText("playing");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
 });

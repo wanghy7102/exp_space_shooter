@@ -4,19 +4,13 @@ import {
   simulationConfig,
   viewport,
 } from "../../src/config";
-import {
-  aftermath,
-  campaignConfig,
-  getRewardModule,
-  upgradeCatalog,
-} from "../../src/config/campaign";
+import { campaignConfig } from "../../src/config/campaign";
 import { maxWeaponLevel } from "../../src/config/weapons";
 import type {
   AxisInput,
   PickupKind,
   PlayerHitSource,
   SatelliteSnapshot,
-  UpgradeId,
 } from "../../src/events/types";
 import { createTestWorld } from "./world";
 
@@ -28,6 +22,7 @@ export interface SectorMetrics {
   activeSec: number;
   hitsByCause: Record<PlayerHitSource, number>;
   deaths: number;
+  livesGained: number;
   autoWeaponDrops: number;
   autoSpecialDrops: number;
   scriptedDrops: number;
@@ -47,8 +42,10 @@ export interface CampaignRunSummary {
   readonly mode: PilotMode;
   readonly completed: boolean;
   readonly finalStatus: string;
+  readonly endingLives: number;
   readonly totalActiveSec: number;
   readonly totalDeaths: number;
+  readonly totalLivesGained: number;
   readonly totalAutoDrops: number;
   readonly overallDropsPerMin: number;
   readonly pctTimeAtMaxWeapon: number;
@@ -77,6 +74,7 @@ function makeSectorMetrics(sector: number): SectorMetrics {
     activeSec: 0,
     hitsByCause: { enemy: 0, "enemy-projectile": 0, satellite: 0 },
     deaths: 0,
+    livesGained: 0,
     autoWeaponDrops: 0,
     autoSpecialDrops: 0,
     scriptedDrops: 0,
@@ -201,24 +199,6 @@ function steerPilot(
   return best;
 }
 
-/** Drive the ship into an available permanent reward module during boss aftermath. */
-function steerRewardChoice(
-  world: ReturnType<typeof createTestWorld>,
-  waveNumber: number,
-): void {
-  const player = world.snapshot.player;
-  if (!player) return;
-  const track =
-    waveNumber === 10 ? "speed" : waveNumber === 20 ? "shield" : "damage";
-  const targetX = getRewardModule(track).x;
-  const targetY = aftermath.moduleY;
-  const moveX: AxisInput =
-    Math.abs(player.x - targetX) > 10 ? (player.x < targetX ? 1 : -1) : 0;
-  const moveY: AxisInput =
-    Math.abs(player.y - targetY) > 10 ? (player.y > targetY ? -1 : 1) : 0;
-  world.loop.emit({ type: "input:move", x: moveX, y: moveY });
-}
-
 /** Run an unaccelerated campaign slice and return full per-sector balance telemetry. */
 export function runCampaignMeasurement(options: {
   label: string;
@@ -226,7 +206,6 @@ export function runCampaignMeasurement(options: {
   endWave?: number;
   mode: PilotMode;
   initialWeaponLevel?: number;
-  initialUpgrades?: readonly UpgradeId[];
   initialLives?: number;
   deliberateHitsAtWaves?: readonly number[];
   maxTicksPerSector?: number;
@@ -234,12 +213,11 @@ export function runCampaignMeasurement(options: {
   const startWave = options.startWave ?? 1;
   const endWave = options.endWave ?? campaignConfig.totalWaves;
   const maxTicks =
-    (options.maxTicksPerSector ?? 14_000) *
+    (options.maxTicksPerSector ?? 20_000) *
     (Math.ceil(endWave / 5) - Math.ceil(startWave / 5) + 1);
   const world = createTestWorld({
     startWave,
     initialWeaponLevel: options.initialWeaponLevel ?? 0,
-    initialUpgrades: options.initialUpgrades ?? [],
     initialLives: options.initialLives ?? 30,
   });
 
@@ -263,7 +241,6 @@ export function runCampaignMeasurement(options: {
   world.loop.on("render:satellite", ({ satellite }) => {
     activeSatellite = satellite;
   });
-
   world.loop.on("projectile:spawn", (event) => {
     if (event.owner === "enemy") {
       bullets.push({ x: event.x, y: event.y, vx: event.vx, vy: event.vy });
@@ -281,6 +258,9 @@ export function runCampaignMeasurement(options: {
     const m = getSector(currentWave);
     m.hitsByCause[source] += 1;
     m.deaths += 1;
+  });
+  world.loop.on("boss:lifeAwarded", ({ waveNumber }) => {
+    getSector(waveNumber).livesGained += 1;
   });
   world.loop.on("pickup:spawn", ({ kind }: { kind: PickupKind }) => {
     const m = getSector(currentWave);
@@ -311,14 +291,9 @@ export function runCampaignMeasurement(options: {
       world.loop.emit({ type: "player:hit", source: "enemy-projectile" });
     }
 
-    if (status === "choosing") {
-      steerRewardChoice(world, currentWave);
-      world.stepTicks(1);
-      world.loop.emit({ type: "input:fire" });
-      continue;
-    }
     if (status === "destroying") {
       world.stepTicks(1);
+      world.loop.emit({ type: "input:fire" });
       continue;
     }
 
@@ -380,8 +355,10 @@ export function runCampaignMeasurement(options: {
     mode: options.mode,
     completed: reachedEnd,
     finalStatus: world.snapshot.status,
+    endingLives: world.snapshot.player?.lives ?? 0,
     totalActiveSec: Number((totalActiveTicks / 60).toFixed(2)),
     totalDeaths: sectors.reduce((sum, m) => sum + m.deaths, 0),
+    totalLivesGained: sectors.reduce((sum, m) => sum + m.livesGained, 0),
     totalAutoDrops,
     overallDropsPerMin:
       totalMinutes > 0 ? Number((totalAutoDrops / totalMinutes).toFixed(2)) : 0,
@@ -391,9 +368,4 @@ export function runCampaignMeasurement(options: {
         : 0,
     sectors,
   };
-}
-
-/** Return the permanent upgrade slice earned before entering `sector` (2..6). */
-export function checkpointUpgradesForSector(sector: number): UpgradeId[] {
-  return upgradeCatalog.slice(0, Math.max(0, sector - 1)).map((u) => u.id);
 }

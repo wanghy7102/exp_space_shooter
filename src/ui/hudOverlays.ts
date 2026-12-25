@@ -1,48 +1,49 @@
-import { playerConfig } from "../config";
-import type {
-  CheckpointSnapshot,
-  RunOutcome,
-  UpgradeId,
-  WaveBonusBreakdown,
-} from "../events/types";
-import { formatBonusBreakdown, upgradeName } from "./hudText";
+import type { RunOutcome } from "../events/types";
 
 export interface OverlayElements {
   readonly overlay: HTMLElement;
   readonly outcome: HTMLElement;
   readonly detail: HTMLElement;
-  readonly upgradeEarned: HTMLElement;
-  readonly bonusBreakdown: HTMLElement;
-  readonly continueButton: HTMLButtonElement;
+  readonly finalScore: HTMLElement;
+  readonly highScore: HTMLElement;
+  readonly restartPrompt: HTMLElement;
+  readonly overlayActions: HTMLElement;
+  readonly overlayControls: HTMLElement;
   readonly resumeButton: HTMLButtonElement;
   readonly titleButton: HTMLButtonElement;
   readonly retryButton: HTMLButtonElement;
 }
 
-/** Reveal the quiet title screen with keyboard access to campaign actions. */
-export function presentTitle(
-  elements: OverlayElements,
-  checkpoint: CheckpointSnapshot | undefined,
-): void {
+/** Reveal the quiet title screen with keyboard access to New Campaign. */
+export function presentTitle(elements: OverlayElements): void {
   elements.outcome.textContent = "Space Shooter";
-  const canContinue = Boolean(checkpoint?.canContinue);
-  elements.detail.textContent = canContinue
-    ? "Start a campaign or continue from a boss checkpoint."
-    : "Break through the enemy fleet and defeat six bosses.";
-  elements.upgradeEarned.hidden = true;
-  elements.continueButton.hidden = !canContinue;
-  elements.continueButton.textContent = "Continue";
+  elements.detail.hidden = false;
+  elements.detail.textContent =
+    "Break through the enemy fleet and defeat six bosses.";
+  elements.finalScore.hidden = true;
+  elements.highScore.hidden = true;
+  elements.restartPrompt.hidden = true;
+  elements.overlayActions.hidden = false;
+  elements.overlayControls.hidden = false;
+  elements.resumeButton.hidden = true;
+  elements.titleButton.hidden = true;
+  elements.retryButton.hidden = false;
   elements.retryButton.textContent = "New Campaign";
   elements.overlay.hidden = false;
-  (canContinue ? elements.continueButton : elements.retryButton).focus();
+  elements.retryButton.focus();
 }
 
 /** Show a pause overlay with Resume first in the keyboard order. */
 export function presentPause(elements: OverlayElements): void {
   elements.outcome.textContent = "Paused";
+  elements.detail.hidden = false;
   elements.detail.textContent =
     "Press Escape or choose Resume to return to combat. Returning to title ends this run.";
-  elements.upgradeEarned.hidden = true;
+  elements.finalScore.hidden = true;
+  elements.highScore.hidden = true;
+  elements.restartPrompt.hidden = true;
+  elements.overlayActions.hidden = false;
+  elements.overlayControls.hidden = false;
   elements.resumeButton.hidden = false;
   elements.titleButton.hidden = false;
   elements.retryButton.hidden = true;
@@ -50,71 +51,33 @@ export function presentPause(elements: OverlayElements): void {
   elements.resumeButton.focus();
 }
 
-/** Reveal the checkpoint resume prompt when reloading with an unfinished save. */
-export function presentCheckpointPrompt(
-  elements: OverlayElements,
-  checkpoint: CheckpointSnapshot | undefined,
-): void {
-  const upgradeCount = checkpoint?.record?.upgrades.length ?? 0;
-  elements.outcome.textContent = "Checkpoint Ready";
-  elements.detail.textContent = `Resume from your checkpoint with ${upgradeCount} upgrade(s), ${playerConfig.initialLives} lives, and 0 points?`;
-  elements.upgradeEarned.hidden = true;
-  elements.bonusBreakdown.hidden = true;
-  elements.continueButton.hidden = false;
-  elements.continueButton.textContent = "Continue";
-  elements.retryButton.textContent = "New Campaign";
-  elements.overlay.hidden = false;
-  elements.continueButton.focus();
-}
-
-/** Reveal the victory, or game-over overlay with keyboard focus. */
+/**
+ * Show the shared button-free result layout for both Game Over and Victory.
+ * All buttons and controls are hidden so end screens contain zero focusable actions.
+ */
 export function presentOutcomeOverlay(
   elements: OverlayElements,
   outcome: RunOutcome,
-  upgradeId: UpgradeId | undefined,
-  lastBonuses: WaveBonusBreakdown | undefined,
-  checkpoint: CheckpointSnapshot | undefined,
+  finalScore: number,
+  highScore: number,
+  isNewRecord: boolean,
 ): void {
-  const hasUpgrade = Boolean(upgradeId);
-  elements.upgradeEarned.hidden = !hasUpgrade;
-  elements.upgradeEarned.textContent = upgradeId
-    ? `Upgrade earned: ${upgradeName(upgradeId)}.`
-    : "";
-  const bonusText = formatBonusBreakdown(lastBonuses);
-  elements.bonusBreakdown.hidden = bonusText.length === 0;
-  elements.bonusBreakdown.textContent = bonusText;
-
-  elements.titleButton.hidden = false;
-  if (outcome === "victory") {
-    elements.outcome.textContent = "Victory";
-    elements.detail.textContent = "All six sectors cleared.";
-    elements.continueButton.hidden = true;
-    elements.retryButton.textContent = "Play Again";
-    elements.overlay.hidden = false;
-    elements.retryButton.focus();
-    return;
-  }
-  presentGameOverOverlay(elements, checkpoint);
-}
-
-/** Show Game Over with Continue visible strictly when an unfinished checkpoint exists. */
-function presentGameOverOverlay(
-  elements: OverlayElements,
-  checkpoint: CheckpointSnapshot | undefined,
-): void {
-  const canContinue = Boolean(checkpoint?.canContinue);
-  const nextWave = checkpoint?.record?.nextWave;
-  elements.outcome.textContent = "Game Over";
-  elements.detail.textContent = canContinue
-    ? `Out of lives. Continue from your checkpoint with ${playerConfig.initialLives} lives, saved upgrades, and 0 points, or retry.`
-    : "Out of lives. Press Enter, R, or Space on Retry to try again.";
-  elements.upgradeEarned.hidden = true;
-  elements.bonusBreakdown.hidden = true;
-  elements.continueButton.hidden = !canContinue;
-  if (canContinue && nextWave !== null && nextWave !== undefined) {
-    elements.continueButton.textContent = "Continue";
-  }
-  elements.retryButton.textContent = "Retry";
+  elements.outcome.textContent =
+    outcome === "victory" ? "Victory" : "Game Over";
+  elements.detail.hidden = true;
+  elements.finalScore.hidden = false;
+  elements.finalScore.textContent = `Score: ${finalScore}`;
+  elements.highScore.hidden = false;
+  elements.highScore.textContent = isNewRecord
+    ? `New Best: ${highScore}`
+    : `Best: ${highScore}`;
+  elements.highScore.dataset.newRecord = String(isNewRecord);
+  elements.restartPrompt.hidden = false;
+  elements.restartPrompt.textContent = "Press Enter to restart";
+  elements.overlayActions.hidden = true;
+  elements.overlayControls.hidden = true;
+  elements.resumeButton.hidden = true;
+  elements.titleButton.hidden = true;
+  elements.retryButton.hidden = true;
   elements.overlay.hidden = false;
-  (canContinue ? elements.continueButton : elements.retryButton).focus();
 }

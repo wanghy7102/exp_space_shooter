@@ -1,6 +1,6 @@
 import { enemyConfig, playerConfig, viewport } from "../../src/config";
 import { getWaveDefinition } from "../../src/config/campaign";
-import type { AxisInput, UpgradeId } from "../../src/events/types";
+import type { AxisInput } from "../../src/events/types";
 import { createTestWorld } from "./world";
 
 export interface BossFightMetrics {
@@ -20,67 +20,30 @@ export interface BossFightMetrics {
 export interface BossLoadoutProfile {
   readonly label: string;
   readonly weaponLevel: number;
-  readonly upgrades: readonly UpgradeId[];
 }
 
-/** Typical M13 campaign loadouts entering each boss wave. */
+/** Typical M13 campaign cannon stages entering each boss wave (no permanent boss upgrades). */
 export const typicalM13BossLoadouts: Readonly<
   Record<number, BossLoadoutProfile>
 > = {
-  5: { label: "typical", weaponLevel: 1, upgrades: [] },
-  10: { label: "typical", weaponLevel: 2, upgrades: ["plasma-core-1"] },
-  15: {
-    label: "typical",
-    weaponLevel: 3,
-    upgrades: ["plasma-core-1", "thruster-boost-1"],
-  },
-  20: {
-    label: "typical",
-    weaponLevel: 4,
-    upgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
-  },
-  25: {
-    label: "typical",
-    weaponLevel: 4,
-    upgrades: [
-      "plasma-core-1",
-      "thruster-boost-1",
-      "plasma-core-2",
-      "aegis-capacitor",
-    ],
-  },
-  30: {
-    label: "typical",
-    weaponLevel: 4,
-    upgrades: [
-      "plasma-core-1",
-      "thruster-boost-1",
-      "plasma-core-2",
-      "aegis-capacitor",
-      "plasma-core-3",
-    ],
-  },
+  5: { label: "typical", weaponLevel: 1 },
+  10: { label: "typical", weaponLevel: 2 },
+  15: { label: "typical", weaponLevel: 3 },
+  20: { label: "typical", weaponLevel: 4 },
+  25: { label: "typical", weaponLevel: 4 },
+  30: { label: "typical", weaponLevel: 4 },
 };
 
-/** Max cannon + full damage/utility loadout for verifying phase visibility under burst fire. */
+/** Max cannon loadout for verifying phase visibility under burst fire. */
 export const maxBossLoadout: BossLoadoutProfile = {
   label: "max",
   weaponLevel: 4,
-  upgrades: [
-    "plasma-core-1",
-    "plasma-core-2",
-    "plasma-core-3",
-    "plasma-core-4",
-    "thruster-boost-1",
-    "aegis-capacitor",
-  ],
 };
 
 /** Baseline un-upgraded loadout for verifying every boss stays finishable. */
 export const baselineBossLoadout: BossLoadoutProfile = {
   label: "baseline",
   weaponLevel: 0,
-  upgrades: [],
 };
 
 interface BulletState {
@@ -97,10 +60,7 @@ const enemySafeY = playerConfig.hitHalfHeight + enemyConfig.hitHalfHeight + 24;
 const preferredMinY = 520;
 const preferredMaxY = 600;
 
-/**
- * Evaluate horizontal and vertical steering candidates across a 30-tick trajectory
- * lookahead against tracked enemy bullets and active escorts.
- */
+/** Evaluate steering candidates over a 30-tick lookahead against enemy bullets and escorts. */
 function chooseSafeMove(
   world: ReturnType<typeof createTestWorld>,
   bullets: readonly BulletState[],
@@ -134,9 +94,7 @@ function chooseSafeMove(
         );
         const weight = 1 + (lookaheadTicks - t) * 0.08;
         for (const b of bullets) {
-          const bx = b.x + b.vx * t;
-          const by = b.y + b.vy * t;
-          const dist = Math.hypot(px - bx, py - by);
+          const dist = Math.hypot(px - (b.x + b.vx * t), py - (b.y + b.vy * t));
           if (dist < bulletSafeRadius) {
             cost += (10_000 - dist * 120) * weight;
           } else if (dist < bulletSafeRadius * 1.9) {
@@ -163,7 +121,6 @@ function chooseSafeMove(
       cost += Math.abs(endX - targetX) * 0.8;
       if (endY < preferredMinY) cost += (preferredMinY - endY) * 2.5;
       if (endY > preferredMaxY) cost += (endY - preferredMaxY) * 2.5;
-      // Gently break ties toward stationary hold to reduce twitching.
       cost += (Math.abs(ax) + Math.abs(ay)) * 0.5;
 
       if (cost < bestCost) {
@@ -176,7 +133,7 @@ function chooseSafeMove(
 }
 
 /**
- * Fight one boss wave end-to-end using only real keyboard-equivalent inputs.
+ * Fight one boss wave end-to-end using real keyboard-equivalent inputs.
  * Measures duration strictly from first exposure (`!boss.shielded`) to defeat.
  */
 export function runBossFight(
@@ -189,7 +146,7 @@ export function runBossFight(
     keepLoadoutOnHit?: boolean;
   } = {},
 ): BossFightMetrics {
-  const maxTicks = options.maxTicks ?? 24_000;
+  const maxTicks = options.maxTicks ?? 40_000;
   const def = getWaveDefinition(waveNumber);
   const customWave =
     options.hpOverride !== undefined && def.boss
@@ -198,7 +155,6 @@ export function runBossFight(
   const world = createTestWorld({
     customWave,
     initialWeaponLevel: loadout.weaponLevel,
-    initialUpgrades: loadout.upgrades,
     initialLives: options.initialLives ?? 20,
   });
 
@@ -216,7 +172,6 @@ export function runBossFight(
       world.loop.emit({
         type: "loadout:changed",
         weaponLevel: loadout.weaponLevel,
-        upgrades: loadout.upgrades,
       });
     }
   });
@@ -224,7 +179,6 @@ export function runBossFight(
     defeatedTick = tick;
   });
 
-  // Rebuild velocity-equipped active bullet list each tick from spawned records.
   let activeBullets: BulletState[] = [];
   world.loop.on("projectile:spawn", (event) => {
     if (event.owner === "enemy") {

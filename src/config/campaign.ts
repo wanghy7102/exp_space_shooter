@@ -7,28 +7,11 @@ import {
   type PickupKind,
 } from "../config";
 import { allWaveDefinitions, type WaveDefinition } from "./sectors";
-import {
-  dropThresholds,
-  getRewardModule,
-  rewardModules,
-  upgradeNames,
-  type RewardModuleSpec,
-  type RewardTrackId,
-  type UpgradeId,
-} from "./upgrades";
+import { dropThresholds } from "./upgrades";
 
-export {
-  dropThresholds,
-  getRewardModule,
-  rewardModules,
-  upgradeNames,
-  type RewardModuleSpec,
-  type RewardTrackId,
-  type UpgradeId,
-  type WaveDefinition,
-};
+export { dropThresholds, type WaveDefinition };
 
-/** Campaign structural parameters (approved 30-wave, 6-boss structure). */
+/** Campaign structural parameters (30-wave M16 baseline before M17 expansion). */
 export const campaignConfig = {
   totalWaves: 30,
   bossInterval: 5,
@@ -53,7 +36,7 @@ export const scoringConfig = {
   flawlessBonus: 500,
 } as const;
 
-/** Provisional M2 temporary pickup tuning (all durations at 60 Hz). */
+/** Temporary pickup tuning (all durations at 60 Hz). */
 export const pickupConfig = {
   width: pickupWidth,
   height: pickupHeight,
@@ -67,67 +50,11 @@ export const pickupConfig = {
   escapeY: viewport.height + pickupHeight / 2,
 } as const;
 
+/** Boss destruction timing before awarding an automatic extra life. */
 export const aftermath = {
   burstTicks: 78,
   quietTicks: 42,
-  moduleY: 340,
-  radius: 36,
 } as const;
-export interface UpgradeSpec {
-  readonly id: UpgradeId;
-  readonly name: string;
-  readonly description: string;
-  readonly bossWave: number;
-}
-
-/** Original v1 campaign order for legacy fixtures and completion. */
-export const upgradeCatalog: readonly UpgradeSpec[] = [
-  {
-    id: "plasma-core-1",
-    name: "Plasma Core I",
-    description: "+1 shot damage & energized lance",
-    bossWave: 5,
-  },
-  {
-    id: "thruster-boost-1",
-    name: "Thruster Boost",
-    description: "+15% ship & shot speed",
-    bossWave: 10,
-  },
-  {
-    id: "plasma-core-2",
-    name: "Plasma Core II",
-    description: "+1 shot damage & armor piercing",
-    bossWave: 15,
-  },
-  {
-    id: "aegis-capacitor",
-    name: "Aegis Capacitor",
-    description: "+0.5 s hit shield, +2 s pickup shield & boss entry shield",
-    bossWave: 20,
-  },
-  {
-    id: "plasma-core-3",
-    name: "Plasma Core III",
-    description: "+1 shot damage & wide piercing lance",
-    bossWave: 25,
-  },
-  {
-    id: "vanguard-emblem",
-    name: "Vanguard Emblem",
-    description: "+1 shot damage (campaign complete)",
-    bossWave: 30,
-  },
-] as const;
-
-/** Check whether a string is a valid permanent upgrade identifier. */
-export function isUpgradeId(value: unknown): value is UpgradeId {
-  return (
-    typeof value === "string" &&
-    (value === "vanguard-emblem" ||
-      rewardModules.some((module) => module.tiers.some((id) => id === value)))
-  );
-}
 
 export interface ComputedPlayerStats {
   readonly shotDamage: number;
@@ -137,71 +64,20 @@ export interface ComputedPlayerStats {
   readonly invulnerabilityDurationTicks: number;
   readonly shieldPickupDurationTicks: number;
   readonly piercingShots: boolean;
-  readonly hasBossEntryShield: boolean;
-  readonly hasThrusterBoost: boolean;
 }
 
-/** Provisional M2 upgrade scaling constants. */
-export const upgradeScaling = {
-  damageUpgradeIds: [
-    ...getRewardModule("damage").tiers,
-    "vanguard-emblem",
-  ] as readonly UpgradeId[],
-  speedBonusPerTier: 0.15,
-  plasmaCore1ExtraHalfWidthPx: 1,
-  plasmaCore3ExtraHalfWidthPx: 3, // total extra half-width over base shot width
-  aegisExtraInvulnerabilityTicks: 30, // +0.5 s
-  aegisExtraShieldPickupTicks: 120, // +2.0 s
-} as const;
-
-/** Return bonus projectile half-width granted by owned damage-track tiers. */
-function computeExtraHalfWidth(damageLevels: number): number {
-  if (damageLevels >= 3) {
-    return upgradeScaling.plasmaCore3ExtraHalfWidthPx;
-  }
-  if (damageLevels >= 1) {
-    return upgradeScaling.plasmaCore1ExtraHalfWidthPx;
-  }
-  return 0;
-}
-
-/** Compute effective player stats from owned permanent upgrades and overcharge state. */
+/** Compute effective player stats from base tuning and temporary overcharge state. */
 export function computePlayerStats(
-  upgrades: readonly UpgradeId[],
   tempOverchargeActive: boolean,
 ): ComputedPlayerStats {
-  const owned = new Set(upgrades);
-  let damageBonus = 0;
-  for (const id of upgradeScaling.damageUpgradeIds) {
-    if (owned.has(id)) damageBonus += 1;
-  }
-  const damageLevels = getRewardModule("damage").tiers.filter((id) =>
-    owned.has(id),
-  ).length;
-  const speedLevels = getRewardModule("speed").tiers.filter((id) =>
-    owned.has(id),
-  ).length;
-  const shieldLevels = getRewardModule("shield").tiers.filter((id) =>
-    owned.has(id),
-  ).length;
-  const speedMultiplier = 1 + speedLevels * upgradeScaling.speedBonusPerTier;
-
   return {
-    shotDamage: 1 + damageBonus + (tempOverchargeActive ? 1 : 0),
-    shotHalfWidth:
-      projectileConfig.player.halfWidth + computeExtraHalfWidth(damageLevels),
-    shotSpeedPxPerTick:
-      projectileConfig.player.speedPxPerTick * speedMultiplier,
-    moveSpeedPxPerTick: playerConfig.speedPxPerTick * speedMultiplier,
-    invulnerabilityDurationTicks:
-      playerConfig.invulnerabilityDurationTicks +
-      shieldLevels * upgradeScaling.aegisExtraInvulnerabilityTicks,
-    shieldPickupDurationTicks:
-      pickupConfig.shieldDurationTicks +
-      shieldLevels * upgradeScaling.aegisExtraShieldPickupTicks,
-    piercingShots: damageLevels >= 2,
-    hasBossEntryShield: shieldLevels > 0,
-    hasThrusterBoost: speedLevels > 0,
+    shotDamage: 1 + (tempOverchargeActive ? 1 : 0),
+    shotHalfWidth: projectileConfig.player.halfWidth,
+    shotSpeedPxPerTick: projectileConfig.player.speedPxPerTick,
+    moveSpeedPxPerTick: playerConfig.speedPxPerTick,
+    invulnerabilityDurationTicks: playerConfig.invulnerabilityDurationTicks,
+    shieldPickupDurationTicks: pickupConfig.shieldDurationTicks,
+    piercingShots: false,
   };
 }
 
@@ -236,7 +112,7 @@ const bossHeight = 104;
 const bossHalfWidth = bossWidth / 2;
 const bossHalfHeight = bossHeight / 2;
 
-/** Provisional M2 boss geometry and patrol tuning (rates per 60 Hz tick). */
+/** Boss geometry and patrol tuning (rates per 60 Hz tick). */
 export const bossConfig = {
   width: bossWidth,
   cannonOffset: 72,

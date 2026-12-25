@@ -1,15 +1,10 @@
 import { maxWeaponLevel } from "../config/weapons";
 import { playerConfig } from "../config";
-import {
-  campaignConfig,
-  upgradeCatalog,
-  type UpgradeId,
-} from "../config/campaign";
-import type { CheckpointRecord, RunStatus } from "../events/types";
-import { canContinueCheckpoint } from "../game/CheckpointSystem";
+import { campaignConfig } from "../config/campaign";
+import type { RunStatus } from "../events/types";
 
 export interface SceneStartData {
-  readonly mode?: "new" | "continue" | "title";
+  readonly mode?: "new" | "title";
 }
 
 export interface StartConfig {
@@ -17,9 +12,10 @@ export interface StartConfig {
   readonly initialLives: number;
   readonly initialScore: number;
   readonly initialWeaponLevel?: number;
-  readonly initialUpgrades: readonly UpgradeId[];
   readonly initialStatus: RunStatus;
 }
+
+const maxFixtureLives = 20;
 
 /** Parse a bounded integer query parameter, returning undefined when invalid. */
 function parseBoundedInt(
@@ -44,13 +40,11 @@ function readFixtureParams(search: string) {
     campaignConfig.totalWaves,
   );
   const initialLives =
-    parseBoundedInt(params.get("lives"), 1, playerConfig.initialLives) ??
+    parseBoundedInt(params.get("lives"), 1, maxFixtureLives) ??
     playerConfig.initialLives;
   const rawScore = Number(params.get("score"));
   const initialScore =
     Number.isFinite(rawScore) && rawScore > 0 ? Math.trunc(rawScore) : 0;
-  const upgradeCount =
-    parseBoundedInt(params.get("upgrades"), 1, upgradeCatalog.length) ?? 0;
 
   return {
     hasFixture: startWave !== undefined || params.get("autostart") === "1",
@@ -59,51 +53,27 @@ function readFixtureParams(search: string) {
     initialScore,
     initialWeaponLevel:
       parseBoundedInt(params.get("weaponLevel"), 0, maxWeaponLevel) ?? 0,
-    initialUpgrades: upgradeCatalog.slice(0, upgradeCount).map((u) => u.id),
   };
 }
 
-/** Build a start configuration from a loaded checkpoint with fresh lives and zero score. */
-function fromCheckpoint(
-  loaded: CheckpointRecord,
-  initialStatus: RunStatus,
-): StartConfig {
-  return {
-    startWave: loaded.nextWave ?? 1,
-    initialLives: playerConfig.initialLives,
-    initialScore: 0,
-    initialUpgrades: [...loaded.upgrades],
-    initialWeaponLevel: loaded.weaponLevel,
-    initialStatus,
-  };
-}
-
-/** Resolve starting wave, lives, score, upgrades, and status from mode and checkpoint. */
+/**
+ * Resolve starting wave, lives, score, weapon level, and status.
+ * Always ignores legacy checkpoint saves and opens to title unless starting
+ * a new run or running a dev-mode browser-test fixture.
+ */
 export function resolveStartConfig(
   mode: SceneStartData["mode"],
-  loaded: CheckpointRecord | null,
   search: string,
 ): StartConfig {
   if (mode === "new" || mode === "title") {
     return freshCampaign(mode === "title" ? "title" : "playing");
   }
   const fixture = readFixtureParams(search);
-  if (
-    loaded &&
-    canContinueCheckpoint(loaded) &&
-    (mode === "continue" || !fixture.hasFixture)
-  ) {
-    return fromCheckpoint(
-      loaded,
-      mode === "continue" ? "playing" : "checkpoint-prompt",
-    );
-  }
   if (!fixture.hasFixture) return freshCampaign("title");
   return {
     startWave: fixture.startWave,
     initialLives: fixture.initialLives,
     initialScore: fixture.initialScore,
-    initialUpgrades: fixture.initialUpgrades,
     initialWeaponLevel: fixture.initialWeaponLevel,
     initialStatus: "playing",
   };
@@ -115,7 +85,6 @@ function freshCampaign(initialStatus: "title" | "playing"): StartConfig {
     startWave: 1,
     initialLives: playerConfig.initialLives,
     initialScore: 0,
-    initialUpgrades: [],
     initialStatus,
   };
 }

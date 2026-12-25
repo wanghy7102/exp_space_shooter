@@ -51,7 +51,6 @@ function runScenario(
 
 describe("Frame partition determinism", () => {
   it("produces identical seamless Wave 2 outcomes across frame partitions", () => {
-    // Dodge straight enemies then return and sweep left/right while avoiding aimed shots.
     const actions: ScriptedAction[] = [
       {
         frameIndex: 1,
@@ -121,8 +120,8 @@ describe("Frame partition determinism", () => {
     expect(playerConfig.initialLives).toBe(3);
   });
 
-  it("produces identical M2 multi-wave boss, pickup, score, and checkpoint outcomes across frame partitions", () => {
-    const runM2 = (chunkPattern: readonly number[]) => {
+  it("produces identical boss extra-life, pickup, and score outcomes across frame partitions", () => {
+    const runBoss = (chunkPattern: readonly number[]) => {
       const store = new Map<string, string>();
       const world = createTestWorld({
         startWave: 5,
@@ -134,8 +133,6 @@ describe("Frame partition determinism", () => {
         },
       });
       for (let block = 0; block < 60; block++) {
-        if (block === 44) world.loop.emit({ type: "input:move", x: -1, y: 0 });
-        if (block === 50) world.loop.emit({ type: "input:move", x: 0, y: -1 });
         if (block === 4) {
           world.loop.emit({
             type: "pickup:spawn",
@@ -171,21 +168,19 @@ describe("Frame partition determinism", () => {
         status: world.snapshot.status,
         wave: world.snapshot.wave?.waveNumber,
         score: world.snapshot.score?.score,
-        upgrades: world.snapshot.player?.upgrades,
+        lives: world.snapshot.player?.lives,
         overchargeTicks: world.snapshot.player?.tempOverchargeTicks,
-        checkpoint: world.snapshot.checkpoint?.record,
       };
     };
 
-    const coarse = runM2([100]);
-    const sixtyHz = runM2(Array<number>(6).fill(100 / 6));
-    const uneven = runM2([15, 35, 50]);
+    const coarse = runBoss([100]);
+    const sixtyHz = runBoss(Array<number>(6).fill(100 / 6));
+    const uneven = runBoss([15, 35, 50]);
 
     expect(sixtyHz).toEqual(coarse);
     expect(uneven).toEqual(coarse);
     expect(coarse.status).toBe("playing");
     expect(coarse.wave).toBe(6);
-    expect(coarse.checkpoint?.completedBossWave).toBe(5);
-    expect(coarse.upgrades).toEqual(["plasma-core-1"]);
+    expect(coarse.lives).toBe(4);
   });
 });

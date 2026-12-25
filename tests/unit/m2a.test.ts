@@ -8,7 +8,7 @@ import {
 import { EventLoop } from "../../src/events/EventLoop";
 import type { Events } from "../../src/events/types";
 import { KeyboardAdapter } from "../../src/input/KeyboardAdapter";
-import { collectReward, createTestWorld } from "../helpers/world";
+import { createTestWorld, finishBossAftermath } from "../helpers/world";
 
 /** Helper to fire a lethal-damage shot directly at the active boss. */
 function hitBoss(world: ReturnType<typeof createTestWorld>, damage = 1) {
@@ -175,14 +175,14 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(crossWaveWorld.snapshot.player?.shotDamage).toBe(1);
   });
 
-  it("telegraphs Boss 1 attacks, blocks duplicate lethal hits, upgrades damage in Wave 6, and expires pickups while upgraded", () => {
+  it("telegraphs Boss 1 attacks, blocks duplicate lethal hits, awards one extra life into Wave 6, and expires pickups", () => {
     const world = createTestWorld({ startWave: 5 });
     const bossDefeats: number[] = [];
-    const upgradesGranted: string[] = [];
+    const lifeAwards: number[] = [];
     const pickupExpired: string[] = [];
     world.loop.on("boss:defeated", ({ bossId }) => bossDefeats.push(bossId));
-    world.loop.on("upgrade:granted", ({ upgradeId }) =>
-      upgradesGranted.push(upgradeId),
+    world.loop.on("boss:lifeAwarded", ({ waveNumber }) =>
+      lifeAwards.push(waveNumber),
     );
     world.loop.on("pickup:expired", ({ kind }) => pickupExpired.push(kind));
 
@@ -217,7 +217,7 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(boss?.hp).toBe(boss?.maxHp);
     expect(boss?.y).toBeGreaterThanOrEqual(bossConfig.patrolY);
 
-    // Send two lethal hits on the same tick -> strictly one boss defeat and one upgrade.
+    // Send two lethal hits on the same tick -> strictly one boss defeat and one life award.
     const bossId = boss?.id ?? 0;
     const lethalDamage = boss?.maxHp ?? 210;
     hitBoss(world, lethalDamage);
@@ -237,13 +237,13 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
 
     expect(bossDefeats).toHaveLength(1);
     expect(world.snapshot.status).toBe("destroying");
-    expect(upgradesGranted).toEqual([]);
-    collectReward(world, 5);
-    expect(upgradesGranted).toEqual(["plasma-core-1"]);
-    expect(world.snapshot.player?.upgrades).toEqual(["plasma-core-1"]);
-    expect(world.snapshot.player?.shotDamage).toBe(2);
+    expect(lifeAwards).toEqual([]);
+    finishBossAftermath(world);
+    expect(lifeAwards).toEqual([5]);
+    expect(world.snapshot.player?.lives).toBe(4);
+    expect(world.snapshot.player?.shotDamage).toBe(1);
 
-    // Advance to wave 6: armored enemies have 2 HP, so plasma-core-1 destroys them in 1 shot.
+    // Advance to wave 6: armored enemies have 2 HP.
     world.stepTicks(35);
     expect(world.snapshot.wave?.waveNumber).toBe(6);
     const wave6Def = getWaveDefinition(6);
@@ -252,18 +252,16 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(armored?.hp).toBe(2);
     expect(armored?.maxHp).toBe(2);
 
-    // Collect overcharge while upgraded (damage becomes 3), then let it expire back to permanent damage 2.
+    // Collect overcharge (damage becomes 2), then let it expire back to 1.
     world.loop.emit({
       type: "pickup:spawn",
       kind: "overcharge",
-      x: playerConfig.startX,
-      y: playerConfig.startY,
+      x: world.snapshot.player?.x ?? playerConfig.startX,
+      y: world.snapshot.player?.y ?? playerConfig.startY,
     });
     world.stepTicks(1);
-    expect(world.snapshot.player?.shotDamage).toBe(3);
+    expect(world.snapshot.player?.shotDamage).toBe(2);
 
-    // Isolate timer expiry from the weapon reset that now occurs on life loss.
-    // Clear the two aimed shooters on entry and steer outside the contact lanes.
     world.loop.emit({ type: "input:move", x: -1, y: 0 });
     for (let tick = 0; tick < pickupConfig.overchargeDurationTicks; tick++) {
       world.stepTicks(1);
@@ -277,35 +275,14 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
           });
       }
     }
-    expect(world.snapshot.player?.lives).toBe(3);
+    expect(world.snapshot.player?.lives).toBe(4);
     expect(pickupExpired).toEqual(["overcharge"]);
-    expect(world.snapshot.player?.shotDamage).toBe(2);
-    expect(world.snapshot.player?.upgrades).toEqual(["plasma-core-1"]);
-
-    // Verify upgraded shot still destroys a 2-HP enemy in a single collision.
-    const target = world.snapshot.enemies[0];
-    if (target) {
-      const beforeId = target.id;
-      world.loop.emit({
-        type: "projectile:spawn",
-        owner: "player",
-        x: target.x,
-        y: target.y,
-        vx: 0,
-        vy: 0,
-        damage: world.snapshot.player?.shotDamage ?? 2,
-      });
-      world.stepTicks(1);
-      expect(
-        world.snapshot.enemies.some((enemy) => enemy.id === beforeId),
-      ).toBe(false);
-    }
+    expect(world.snapshot.player?.shotDamage).toBe(1);
   });
 
-  it("repeats upgraded fire on fixed ticks until keyup", () => {
+  it("repeats weapon fire on fixed ticks until keyup", () => {
     const world = createTestWorld({
       startWave: 6,
-      initialUpgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
     });
     const fakeTarget = new EventTarget();
     const stopKb = new KeyboardAdapter().connect(
@@ -319,7 +296,7 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
       if (owner === "player") {
         firedShots += 1;
         expect(vx).toBe(0);
-        expect(damage).toBe(3);
+        expect(damage).toBe(1);
       }
     });
 
@@ -364,7 +341,6 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
   it("carries excess piercing damage through destroyed enemies with strictly one projectile", () => {
     const world = createTestWorld({
       startWave: 15,
-      initialUpgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
       customWave: {
         waveNumber: 15,
         sector: 3,
@@ -388,7 +364,6 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(back).toBeDefined();
     if (!front || !back) return;
 
-    // One 3-damage piercing shot destroys a 1-HP front target and carries 2 damage into the 2-HP target behind it.
     world.loop.emit({
       type: "projectile:spawn",
       owner: "player",
@@ -407,27 +382,9 @@ describe("M2a waves 1-6, pickups, first boss, and upgrades", () => {
     expect(world.snapshot.projectiles).toHaveLength(0);
   });
 
-  it("grants a temporary shield on boss-wave entry when aegis-capacitor is owned", () => {
-    const world = createTestWorld({
-      startWave: 24,
-      initialUpgrades: [
-        "plasma-core-1",
-        "thruster-boost-1",
-        "plasma-core-2",
-        "aegis-capacitor",
-      ],
-    });
-    expect(world.render().player?.tempShieldTicks).toBe(0);
-    world.loop.emit({ type: "wave:start", waveNumber: 25, seamless: true });
-    expect(world.render().player?.tempShieldTicks).toBe(
-      pickupConfig.shieldDurationTicks + 120,
-    );
-  });
-
   it("persists piercing shot remaining damage across separate ticks", () => {
     const world = createTestWorld({
       startWave: 15,
-      initialUpgrades: ["plasma-core-1", "thruster-boost-1", "plasma-core-2"],
       customWave: {
         waveNumber: 15,
         sector: 3,

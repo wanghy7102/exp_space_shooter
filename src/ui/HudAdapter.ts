@@ -5,29 +5,26 @@ import {
 } from "../events/EventLoop";
 import type {
   BossSnapshot,
-  CheckpointSnapshot,
   Events,
   PlayerSnapshot,
   RunOutcome,
   RunStatus,
   ScoreSnapshot,
-  UpgradeId,
-  WaveBonusBreakdown,
   WaveSnapshot,
 } from "../events/types";
 import { queryHudElements, type HudElements } from "./hudElements";
 import {
-  presentCheckpointPrompt,
   presentOutcomeOverlay,
   presentPause,
   presentTitle,
 } from "./hudOverlays";
 
 export interface HudCallbacks {
-  readonly onRetry: () => void;
-  readonly onContinue: () => void;
+  readonly onNewCampaign: () => void;
   readonly onTitle: () => void;
 }
+
+const lifeAwardHighlightTicks = 90;
 
 /** Bind a native button action and return its cleanup. */
 function bindAction(
@@ -39,20 +36,22 @@ function bindAction(
 }
 
 /**
- * Mirror live campaign state, score, boss health/warning,
- * storage notices, and checkpoint / game-over / victory overlays.
+ * Mirror live campaign state, uncapped lives with extra-life award highlight,
+ * score, local high score, boss health/warning, and title/pause/result overlays.
  */
 export class HudAdapter {
   private player: PlayerSnapshot | undefined;
   private wave: WaveSnapshot | undefined;
   private boss: BossSnapshot | undefined;
   private score: ScoreSnapshot | undefined;
-  private checkpoint: CheckpointSnapshot | undefined;
+  private latestScore = 0;
+  private highScore = 0;
+  private isNewRecord = false;
   private status: RunStatus = "playing";
-  private lastWaveUpgrade: UpgradeId | undefined;
-  private lastBonuses: WaveBonusBreakdown | undefined;
   private readonly lastText = new Map<string, string>();
-  private checkpointPromptShown = false;
+  private titleShown = false;
+  private awardTicks = 0;
+  private paused = false;
 
   /** Bind HUD updates and overlay actions, cleaning up on scene shutdown. */
   connect(loop: EventLoop<Events>, callbacks: HudCallbacks): Unsubscribe {
@@ -62,8 +61,7 @@ export class HudAdapter {
     this.resetOverlay(elements);
     return combineUnsubscribes([
       this.subscribeEvents(loop, elements),
-      bindAction(elements.retryButton, callbacks.onRetry),
-      bindAction(elements.continueButton, callbacks.onContinue),
+      bindAction(elements.retryButton, callbacks.onNewCampaign),
       bindAction(elements.titleButton, callbacks.onTitle),
       bindAction(elements.resumeButton, () =>
         loop.emit({ type: "run:togglePause" }),
@@ -79,13 +77,18 @@ export class HudAdapter {
   ): Unsubscribe {
     return combineUnsubscribes([
       this.subscribeSnapshots(loop),
+      loop.on("boss:lifeAwarded", () => {
+        this.awardTicks = lifeAwardHighlightTicks;
+      }),
+      loop.on("advance", () => {
+        if (!this.paused && this.awardTicks > 0) this.awardTicks -= 1;
+      }),
       loop.on("wave:start", () => {
-        this.lastWaveUpgrade = undefined;
-        this.lastBonuses = undefined;
         this.resetOverlay(elements);
       }),
       loop.on("present", () => this.sync(elements)),
       loop.on("run:pauseChanged", ({ paused }) => {
+        this.paused = paused;
         this.resetOverlay(elements);
         if (paused) presentPause(elements);
       }),
@@ -95,35 +98,42 @@ export class HudAdapter {
     ]);
   }
 
-  /** Capture immutable render snapshots and scoring/upgrade notifications. */
+  /** Capture immutable render snapshots and scoring/high-score notifications. */
   private subscribeSnapshots(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("render:player", ({ player }) => (this.player = player)),
       loop.on("render:wave", ({ wave }) => (this.wave = wave)),
       loop.on("render:boss", ({ boss }) => (this.boss = boss)),
-      loop.on("render:score", ({ score }) => (this.score = score)),
-      loop.on("render:checkpoint", ({ checkpoint }) => {
-        this.checkpoint = checkpoint;
+      loop.on("render:score", ({ score }) => {
+        this.score = score;
+        this.latestScore = score.score;
+      }),
+      loop.on("score:updated", ({ score }) => {
+        this.latestScore = score;
+      }),
+      loop.on("render:highScore", ({ highScore, isNewRecord }) => {
+        this.highScore = highScore;
+        this.isNewRecord = isNewRecord;
+      }),
+      loop.on("highScore:updated", ({ highScore, isNewRecord }) => {
+        this.highScore = highScore;
+        this.isNewRecord = isNewRecord;
       }),
       loop.on("render:run", ({ status }) => (this.status = status)),
-      loop.on("upgrade:granted", ({ upgradeId }) => {
-        this.lastWaveUpgrade = upgradeId;
-      }),
-      loop.on("score:bonusesSettled", ({ breakdown }) => {
-        this.lastBonuses = breakdown;
-      }),
     ]);
   }
 
-  /** Present the outcome after scoring and checkpoint reactions have settled. */
+  /** Present the shared button-free outcome layout after final score settles. */
   private showOutcome(elements: HudElements, outcome: RunOutcome): void {
+    this.status = outcome;
+    elements.runStatus.dataset.mode = outcome;
     this.setText("status", elements.runStatus, outcome);
     presentOutcomeOverlay(
       elements,
       outcome,
-      this.lastWaveUpgrade,
-      this.lastBonuses ?? this.score?.lastBonuses,
-      this.checkpoint,
+      this.latestScore,
+      this.highScore,
+      this.isNewRecord,
     );
   }
 
@@ -134,20 +144,22 @@ export class HudAdapter {
     el.textContent = text;
   }
 
-  /** Hide the overlay and restore active-play button visibility. */
+  /** Hide the overlay and restore active-play defaults. */
   private resetOverlay(elements: HudElements): void {
-    this.checkpointPromptShown = false;
+    this.titleShown = false;
     elements.overlay.hidden = true;
-    elements.upgradeEarned.hidden = true;
-    elements.continueButton.hidden = true;
-    elements.bonusBreakdown.hidden = true;
+    elements.finalScore.hidden = true;
+    elements.highScore.hidden = true;
+    elements.restartPrompt.hidden = true;
+    elements.overlayActions.hidden = false;
+    elements.overlayControls.hidden = false;
     elements.retryButton.hidden = false;
     elements.resumeButton.hidden = true;
     elements.titleButton.hidden = true;
     this.setText("status", elements.runStatus, "playing");
   }
 
-  /** Sync live player, score, wave, boss, storage, and checkpoint-prompt UI. */
+  /** Sync live player, score, wave, boss, life-award indicator, and title UI. */
   private sync(elements: HudElements): void {
     if (this.player) this.syncPlayer(elements, this.player);
     if (this.score) {
@@ -166,32 +178,42 @@ export class HudAdapter {
       );
     }
     this.syncBoss(elements, this.boss);
-    this.syncStorageNotice(elements, this.checkpoint);
-    if (elements.runStatus.dataset.mode !== this.status)
+    if (elements.runStatus.dataset.mode !== this.status) {
       elements.runStatus.dataset.mode = this.status;
+    }
     this.setText("status", elements.runStatus, this.status);
 
-    if (
-      !this.checkpointPromptShown &&
-      (this.status === "title" || this.status === "checkpoint-prompt")
-    ) {
-      this.checkpointPromptShown = true;
-      if (this.status === "title") presentTitle(elements, this.checkpoint);
-      else presentCheckpointPrompt(elements, this.checkpoint);
+    if (this.status === "game-over" || this.status === "victory") {
+      presentOutcomeOverlay(
+        elements,
+        this.status,
+        this.latestScore,
+        this.highScore,
+        this.isNewRecord,
+      );
+      return;
+    }
+    if (!this.titleShown && this.status === "title") {
+      this.titleShown = true;
+      presentTitle(elements);
     }
   }
 
-  /** Sync player lives, invulnerability badge, and upgrade count. */
+  /** Sync player lives, invulnerability badge, and boss extra-life award highlight. */
   private syncPlayer(elements: HudElements, player: PlayerSnapshot): void {
     this.setText("lives", elements.lives, String(player.lives));
     const shielded = player.invulnerabilityTicks > 0;
     this.setText("shield", elements.shield, shielded ? "SHIELD" : "VULNERABLE");
     elements.shield.dataset.active = String(shielded);
-    this.setText(
-      "upgrades",
-      elements.upgradesCount,
-      String(player.upgrades.length),
-    );
+    const awarded = this.awardTicks > 0;
+    elements.lifeAward.hidden = !awarded;
+    elements.livesSlot.classList.toggle("life-awarded", awarded);
+    if (awarded) {
+      const opacity = Math.min(1, this.awardTicks / 24);
+      elements.lifeAward.style.opacity = opacity.toFixed(2);
+    } else {
+      elements.lifeAward.style.opacity = "";
+    }
   }
 
   /** Sync boss HP bar and attack warning banner visibility. */
@@ -212,19 +234,5 @@ export class HudAdapter {
     const ratio = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
     elements.bossHpFill.style.width = `${Math.round(ratio * 100)}%`;
     elements.bossWarning.hidden = !boss.telegraphing;
-  }
-
-  /** Show or hide the storage recovery warning banner. */
-  private syncStorageNotice(
-    elements: HudElements,
-    checkpoint: CheckpointSnapshot | undefined,
-  ): void {
-    const message = checkpoint?.storageError;
-    if (!message) {
-      elements.storageNotice.hidden = true;
-      return;
-    }
-    elements.storageNotice.hidden = false;
-    this.setText("storageNotice", elements.storageNotice, message);
   }
 }

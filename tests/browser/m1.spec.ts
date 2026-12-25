@@ -339,9 +339,20 @@ test("reaches game over on three hits and retries cleanly twice", async ({
     await expect(overlay).toBeVisible();
     await expect(page.getByTestId("run-outcome")).toHaveText("Game Over");
 
-    // Verify both native keyboard activation keys on the focused Retry button.
-    await expect(page.getByTestId("retry-button")).toBeFocused();
-    await page.keyboard.press(attempt === 1 ? "Space" : "Enter");
+    // Verify button-free Game Over screen and fresh Enter restart.
+    await expect(page.getByTestId("final-score")).toBeVisible();
+    await expect(page.getByTestId("high-score")).toBeVisible();
+    await expect(page.getByTestId("restart-prompt")).toHaveText(
+      "Press Enter to restart",
+    );
+    await expect(page.getByTestId("overlay-actions")).toBeHidden();
+    await expect(page.getByTestId("overlay-controls")).toBeHidden();
+    await expect(page.locator("#playfield")).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(status).toHaveText("game-over");
+    await page.keyboard.press("KeyR");
+    await expect(status).toHaveText("game-over");
+    await page.keyboard.press("Enter");
     await expect(status).toHaveText("playing");
     await expect(lives).toHaveText("3");
     await expect(remaining).toHaveText("6");

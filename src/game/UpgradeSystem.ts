@@ -1,44 +1,34 @@
 import { maxWeaponLevel } from "../config/weapons";
-import {
-  campaignConfig,
-  aftermath,
-  dropThresholds,
-  rewardModules,
-  upgradeScaling,
-} from "../config/campaign";
+import { aftermath, dropThresholds } from "../config/campaign";
 import {
   combineUnsubscribes,
   type EventLoop,
   type Unsubscribe,
 } from "../events/EventLoop";
-import type { Events, UpgradeId } from "../events/types";
+import type { Events } from "../events/types";
 
 /**
- * Grant exactly one permanent ship upgrade when each boss wave is cleared.
- * Emits `upgrade:granted` before checkpoints save so saves always include the reward.
+ * Manage regular-enemy weapon/special drops with recovery pacing and emit
+ * exactly one automatic extra life award after each boss destruction sequence.
  */
 export class UpgradeSystem {
   private pendingWave: number | undefined;
   private remainingTicks = 0;
-  private upgrades: UpgradeId[];
+  private runEnded = false;
   private recoveryTarget: number;
   private killsSinceModule = 0;
   private killsSinceSpecial = 0;
   private nextSpecial: "missile" | "blast" = "missile";
-  private readonly grantedWaves = new Set<number>();
+  private readonly awardedWaves = new Set<number>();
 
-  /** Initialize with any permanent upgrades restored from a checkpoint or fixture. */
-  constructor(
-    initialUpgrades: readonly UpgradeId[] = [],
-    private weaponLevel = 0,
-  ) {
+  /** Initialize with an optional starting cannon weapon stage. */
+  constructor(private weaponLevel = 0) {
     this.recoveryTarget = weaponLevel;
-    this.upgrades = [...initialUpgrades];
   }
 
   /**
-   * Subscribe to pickups, player damage, regular kills, movement, player position,
-   * and boss wave clears so weapon drops, recovery, and permanent rewards stay synced.
+   * Subscribe to pickups, player damage, regular kills, defeat, movement, and
+   * boss wave clears so weapon drops, recovery, and extra lives stay synced.
    */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
@@ -51,55 +41,56 @@ export class UpgradeSystem {
       }),
       loop.on("player:damaged", () => {
         this.weaponLevel = 0;
-        // Preserve progress and help even a pilot who lost a legacy plasma core.
         this.recoveryTarget = Math.max(1, this.recoveryTarget);
-        this.upgrades = this.upgrades.filter(
-          (id) => !upgradeScaling.damageUpgradeIds.includes(id),
-        );
         this.notify(loop);
       }),
+      loop.on("player:defeated", () => {
+        this.cancelPendingAward();
+      }),
+      loop.on("run:ended", () => {
+        this.cancelPendingAward();
+      }),
       loop.on("enemy:killed", (event) => this.drop(loop, event)),
-      this.connectRewards(loop),
+      this.connectBossLifeAwards(loop),
     ]);
   }
-  /** Keep the offer pending until collection, including while the player is paused. */
-  private connectRewards(loop: EventLoop<Events>): Unsubscribe {
+
+  /** Cancel any pending boss extra-life award once the run has ended. */
+  private cancelPendingAward(): void {
+    this.runEnded = true;
+    this.pendingWave = undefined;
+    this.remainingTicks = 0;
+  }
+
+  /** Start the destruction countdown on boss clear and award one life when it finishes. */
+  private connectBossLifeAwards(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("wave:cleared", ({ waveNumber, isBossWave }) => {
         if (
           !isBossWave ||
-          this.pendingWave ||
-          this.grantedWaves.has(waveNumber)
-        )
+          this.runEnded ||
+          this.pendingWave !== undefined ||
+          this.awardedWaves.has(waveNumber)
+        ) {
           return;
+        }
         this.pendingWave = waveNumber;
         this.remainingTicks = aftermath.burstTicks + aftermath.quietTicks;
         loop.emit({ type: "boss:aftermath", stage: "destroying" });
       }),
       loop.on("move", () => {
+        if (this.runEnded || this.pendingWave === undefined) return;
         if (this.remainingTicks <= 0 || --this.remainingTicks > 0) return;
-        if (this.pendingWave === campaignConfig.totalWaves)
-          this.grant(loop, "vanguard-emblem");
-        else loop.emit({ type: "boss:aftermath", stage: "choosing" });
-      }),
-      loop.on("player:position", ({ x, y }) => {
-        if (!this.pendingWave || this.remainingTicks > 0) return;
-        const choice = rewardModules.find(
-          (module) =>
-            Math.hypot(module.x - x, aftermath.moduleY - y) <= aftermath.radius,
-        );
-        const id = choice?.tiers.find((tier) => !this.upgrades.includes(tier));
-        if (id) this.grant(loop, id);
+        this.awardLife(loop);
       }),
     ]);
   }
 
-  /** Publish changes without triggering a boss checkpoint. */
+  /** Publish weapon-stage changes to the player entity. */
   private notify(loop: EventLoop<Events>): void {
     loop.emit({
       type: "loadout:changed",
       weaponLevel: this.weaponLevel,
-      upgrades: [...this.upgrades],
     });
   }
 
@@ -138,19 +129,12 @@ export class UpgradeSystem {
     }
   }
 
-  /** Grant the boss wave's upgrade once and broadcast the full owned upgrade list. */
-  private grant(loop: EventLoop<Events>, upgradeId: UpgradeId): void {
+  /** Award exactly one extra life for the cleared boss wave. */
+  private awardLife(loop: EventLoop<Events>): void {
     const waveNumber = this.pendingWave;
-    if (!waveNumber) return;
+    if (waveNumber === undefined || this.awardedWaves.has(waveNumber)) return;
     this.pendingWave = undefined;
-    this.grantedWaves.add(waveNumber);
-    if (!this.upgrades.includes(upgradeId)) this.upgrades.push(upgradeId);
-    loop.emit({
-      type: "upgrade:granted",
-      waveNumber,
-      upgradeId,
-      weaponLevel: this.weaponLevel,
-      upgrades: [...this.upgrades],
-    });
+    this.awardedWaves.add(waveNumber);
+    loop.emit({ type: "boss:lifeAwarded", waveNumber });
   }
 }

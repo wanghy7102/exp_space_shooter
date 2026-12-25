@@ -8,7 +8,7 @@ import { expect, test, type Page, type Response } from "@playwright/test";
 import { startCampaign } from "./navigation";
 
 const mountPrefix = "/games/space-shooter/";
-const storageKey = "space-shooter:checkpoint:v1";
+const highScoreKey = "space-shooter:high-score:v1";
 const shipAssetNames = [
   "player",
   "straight",
@@ -315,7 +315,7 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
     }
   });
 
-  test("serves extracted ZIP under /games/space-shooter/ with all assets, audio, and checkpoint reload", async ({
+  test("serves extracted ZIP under /games/space-shooter/ with all assets, audio, and local high-score reload", async ({
     page,
   }) => {
     if (!prefixedServer) throw new Error("Prefixed test server not started");
@@ -351,7 +351,7 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
 
     // Also verify all fixture query parameters stay disabled in the packaged build.
     await page.goto(
-      `${prefixedServer.origin}${mountPrefix}?wave=30&lives=1&score=1250&upgrades=5&autostart=1`,
+      `${prefixedServer.origin}${mountPrefix}?wave=30&lives=1&score=1250&autostart=1`,
     );
     await Promise.all([
       scriptLoaded,
@@ -363,7 +363,6 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
     await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
     await expect(page.getByTestId("lives")).toHaveText("3");
     await expect(page.getByTestId("score")).toHaveText("0");
-    await expect(page.getByTestId("upgrades-count")).toHaveText("0");
 
     await startCampaign(page);
     await playAndTogglePause(page);
@@ -375,10 +374,10 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
       )
       .toBeGreaterThan(0.1);
 
-    // Persist a Wave 5 checkpoint and verify recovery across reload under the prefix.
+    // Verify legacy checkpoint saves are ignored and high score persists across reload.
     await page.evaluate((key) => {
       localStorage.setItem(
-        key,
+        "space-shooter:checkpoint:v1",
         JSON.stringify({
           version: 1,
           completedBossWave: 5,
@@ -387,18 +386,15 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
           campaignCompleted: false,
         }),
       );
-    }, storageKey);
+      localStorage.setItem(key, JSON.stringify(7500));
+    }, highScoreKey);
 
     await page.reload();
-    await expect(page.getByTestId("run-status")).toHaveText(
-      "checkpoint-prompt",
-    );
-    await page.getByTestId("continue-button").click();
-    await expect(page.getByTestId("run-status")).toHaveText("playing");
-    await expect(page.getByTestId("wave-number")).toHaveText("6 / 30");
-    await expect(page.getByTestId("lives")).toHaveText("3");
-    await expect(page.getByTestId("upgrades-count")).toHaveText("1");
-    await expect(page.getByTestId("score")).toHaveText("0");
+    await expect(page.getByTestId("run-status")).toHaveText("title");
+    await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+    expect(
+      await page.evaluate((key) => localStorage.getItem(key), highScoreKey),
+    ).toBe("7500");
 
     expect(failedResponses).toEqual([]);
     expect(errors).toEqual([]);

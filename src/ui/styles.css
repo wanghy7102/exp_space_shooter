@@ -60,6 +60,24 @@ body {
   color: white;
   letter-spacing: 0.04em;
 }
+.lives-slot {
+  transition: color 0.18s ease;
+}
+.lives-slot.life-awarded strong {
+  color: #72ebd9;
+  text-shadow: 0 0 10px #72ebd9cc;
+}
+.life-award {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4cqw;
+  color: #72ebd9;
+  font-size: 2.3cqw;
+  font-weight: 700;
+}
+.life-award[hidden] {
+  display: none;
+}
 .boss-hud {
   position: absolute;
   clip-path: inset(50%);
@@ -108,20 +126,29 @@ body {
   font-size: 13px;
   color: #d8f7f2;
 }
-.upgrade-earned {
-  font-size: 14px;
-  font-weight: bold;
-  color: #72ebd9;
-  text-wrap: balance;
+.final-score {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e8fffb;
 }
-.upgrade-earned[hidden] {
-  display: none;
-}
-.bonus-breakdown {
-  font-size: 12px;
+.high-score {
+  font-size: 15px;
   color: #ffe066;
 }
-.bonus-breakdown[hidden] {
+.high-score[data-new-record="true"] {
+  font-weight: 700;
+}
+.restart-prompt {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #9de7f5;
+  text-transform: uppercase;
+}
+.final-score[hidden],
+.high-score[hidden],
+.restart-prompt[hidden],
+.overlay-actions[hidden],
+.controls[hidden] {
   display: none;
 }
 .overlay-actions {
@@ -202,7 +229,7 @@ body {
 .hud {
   z-index: 1;
 }
-.hud:has([data-mode="title"], [data-mode="checkpoint-prompt"]) .hud-row {
+.hud:has([data-mode="title"]) .hud-row {
   visibility: hidden;
 }
 .storage-notice {

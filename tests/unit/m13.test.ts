@@ -6,8 +6,7 @@ import {
   pickupConfig,
 } from "../../src/config/campaign";
 import { maxWeaponLevel } from "../../src/config/weapons";
-import { isValidCheckpoint } from "../../src/game/CheckpointSystem";
-import { collectReward, createTestWorld } from "../helpers/world";
+import { createTestWorld, finishBossAftermath } from "../helpers/world";
 
 const idle = [{ tick: 10000, kind: "straight" as const, x: 120 }];
 
@@ -224,10 +223,9 @@ describe("M13 scarcer upgrades and recovery", () => {
     expect(maxDrops).toEqual(["missile", "weapon"]);
   });
 
-  it("expires specials after 420 active ticks (7s), freezes on pause, and preserves v1 reloads", () => {
+  it("expires specials after 420 active ticks (7s), freezes on pause, and awards a boss life cleanly", () => {
     const world = createTestWorld({
       customWave: { waveNumber: 1, sector: 1, enemies: idle, boss: null },
-      initialUpgrades: ["thruster-boost-1"],
       storage: { getItem: () => null, setItem: () => {} },
     });
     expect(pickupConfig.specialDurationTicks).toBe(420);
@@ -245,14 +243,12 @@ describe("M13 scarcer upgrades and recovery", () => {
     world.stepTicks(1);
     expect(expired).toEqual(["missile"]);
 
-    // Verify guaranteed boss reward selection and v1 checkpoint reload compatibility.
+    // Verify automatic boss extra life carries current cannon stage forward.
     collectPickup(world, "weapon");
     world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
-    collectReward(world, 5);
-    const saved = world.render().checkpoint?.record;
-    expect(isValidCheckpoint(saved)).toBe(true);
-    expect(saved?.weaponLevel).toBe(1);
-    expect(saved?.upgrades).toContain("plasma-core-1");
+    finishBossAftermath(world);
+    expect(world.render().player?.lives).toBe(4);
+    expect(world.render().player?.weaponLevel).toBe(1);
   });
 
   it("delivers meaningful scarcity compared to M11 thresholds on the same wave kills", () => {

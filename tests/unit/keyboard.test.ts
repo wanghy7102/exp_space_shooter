@@ -58,11 +58,10 @@ describe("KeyboardAdapter", () => {
     fake.keyDown("ArrowLeft");
     fake.keyDown("KeyD");
     fake.keyUp("KeyD");
-    fake.keyUp("KeyA"); // ArrowLeft is still held, so x stays -1.
+    fake.keyUp("KeyA");
     fake.blur();
     stop();
 
-    // After unsubscribe, listeners must no longer emit events.
     fake.keyDown("KeyW");
     expect(moves).toEqual([
       { x: -1, y: 0 },
@@ -95,43 +94,50 @@ describe("KeyboardAdapter", () => {
     expect(fires).toBe(2);
   });
 
-  it("clears held keys on run end and routes retry only after the run ends", () => {
+  it("requires a fresh Enter keydown to restart after run:ended and ignores R, Space, repeats, and held Enter", () => {
     const loop = new EventLoop<Events>();
     const fake = createFakeWindow();
-    let retries = 0;
+    let restarts = 0;
     const moves: { x: number; y: number }[] = [];
     loop.on("input:move", ({ x, y }) => moves.push({ x, y }));
 
     const stop = new KeyboardAdapter().connect(
       loop,
       () => {
-        retries += 1;
+        restarts += 1;
       },
       fake.window,
     );
 
     fake.keyDown("ArrowRight");
-    fake.keyDown("KeyR");
-    expect(retries).toBe(0);
-
+    fake.keyDown("Enter"); // Held across transition!
     loop.emit({ type: "run:ended", outcome: "game-over" });
+
+    // Ignored inputs on result screen.
+    fake.keyDown("Enter", true);
     fake.keyDown("KeyR");
+    fake.keyDown("Space");
+    fake.keyDown("ArrowLeft");
+    expect(restarts).toBe(0);
+
+    // Releasing and pressing Enter freshly restarts exactly once.
+    fake.keyUp("Enter");
     fake.keyDown("Enter");
-    // Enter on a focused button delegates to the button's native click handler.
-    fake.keyDown("Enter", false, { tagName: "BUTTON" });
+    fake.keyDown("Enter", true);
+    fake.keyDown("Enter");
     stop();
 
     expect(moves).toEqual([
       { x: 1, y: 0 },
       { x: 0, y: 0 },
     ]);
-    expect(retries).toBe(2);
+    expect(restarts).toBe(1);
   });
 
   it("supports initiallyEnded startup, lets Space activate focused buttons, and resumes on wave:start", () => {
     const loop = new EventLoop<Events>();
     const fake = createFakeWindow();
-    let retries = 0;
+    let restarts = 0;
     let fires = 0;
     loop.on("input:fire", () => {
       fires += 1;
@@ -140,22 +146,19 @@ describe("KeyboardAdapter", () => {
     const stop = new KeyboardAdapter().connect(
       loop,
       () => {
-        retries += 1;
+        restarts += 1;
       },
       fake.window,
       true,
     );
 
-    // Focused button Space must not be prevented or emit fire/retry directly.
     expect(fake.keyDown("Space", false, { tagName: "BUTTON" })).toBe(false);
     expect(fires).toBe(0);
-    expect(retries).toBe(0);
+    expect(restarts).toBe(0);
 
-    // Unfocused Space while ended must not fire.
     fake.keyDown("Space");
     expect(fires).toBe(0);
 
-    // Entering the next wave clears runEnded and enables fresh Space fire.
     loop.emit({ type: "wave:start", waveNumber: 2 });
     fake.keyDown("Space");
     expect(fires).toBe(1);
