@@ -37,9 +37,7 @@ test("M15: verifies late-sector portrait readability, pause freeze, and reduced 
   await page.keyboard.press("Escape");
   await page.clock.runFor(64);
   await expect(page.getByTestId("run-status")).toHaveText("paused");
-  await expect(
-    page.getByRole("button", { name: "Reduce motion" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#motion-toggle")).toHaveText("Full motion");
 
   const remainingBefore = (
     await page.getByTestId("enemies-remaining").textContent()

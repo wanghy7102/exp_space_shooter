@@ -8,19 +8,15 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   await page.goto("./");
   await startCampaign(page);
   const status = page.getByTestId("run-status");
-  const resume = page.getByRole("button", { name: "Resume", exact: true });
-
+  const motion = page.locator("#motion-toggle");
   await page.keyboard.down("ArrowRight");
   await page.keyboard.down("Space");
   await page.keyboard.press("Escape");
   await expect(status).toHaveText("paused");
-  await expect(
-    page.getByRole("button", { name: "Reduce motion" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(resume).toBeFocused();
-  await page.keyboard.down("Space");
+  await expect(motion).toHaveText("Full motion");
+  await expect(page.getByRole("button")).toHaveCount(0);
   await page.keyboard.up("Space");
-  await expect(status).toHaveText("paused");
+  await page.keyboard.up("ArrowRight");
   const remaining = await page.getByTestId("enemies-remaining").textContent();
   const lives = await page.getByTestId("lives").textContent();
   await page.waitForTimeout(1300);
@@ -29,31 +25,25 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   );
   await expect(page.getByTestId("lives")).toHaveText(lives ?? "");
 
-  await page.keyboard.down("Space");
+  await page.keyboard.press("Space");
   await expect(status).toHaveText("paused");
-  await page.keyboard.up("Space");
+  await page.keyboard.press("Escape");
   await expect(status).toHaveText("playing");
   await expect(page.locator("#playfield")).toBeFocused();
   await page.keyboard.up("ArrowRight");
 
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await expect(status).toHaveText("paused");
-  await expect(resume).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Return to Title" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("t");
   await expect(status).toHaveText("title");
   await startCampaign(page);
   await page.keyboard.press("Escape");
-  const motion = page.getByRole("button", { name: "Reduce motion" });
-  await motion.click();
-  await expect(motion).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("r");
+  await expect(motion).toHaveText("Reduce motion");
   await page.reload();
   await startCampaign(page);
   await page.keyboard.press("Escape");
-  await expect(motion).toHaveAttribute("aria-pressed", "false");
+  await expect(motion).toHaveText("Reduce motion");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
 });

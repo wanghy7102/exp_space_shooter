@@ -46,7 +46,7 @@ function wireDomain(
 
 /** Attach combat cues when the shared audio control is available. */
 function connectCombatAudio(loop: EventLoop<Events>): () => void {
-  const button = document.querySelector<HTMLButtonElement>("#sound-toggle");
+  const button = document.querySelector<HTMLElement>("#sound-toggle");
   return button ? new CombatAudio().connect(loop, button) : () => undefined;
 }
 

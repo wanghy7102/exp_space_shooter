@@ -136,24 +136,14 @@
         <p class="restart-prompt" data-testid="restart-prompt" hidden>
           Press Enter to restart
         </p>
-        <div class="overlay-actions" data-testid="overlay-actions">
-          <button type="button" data-testid="resume-button" hidden>
-            Resume
-          </button>
-          <button type="button" data-testid="title-button" hidden>
-            Return to Title
-          </button>
+        <div class="controls" data-testid="overlay-controls" hidden>
+          <p>WASD / ARROWS · MOVE &nbsp; SPACE · FIRE</p>
+          <p aria-live="polite">
+            M · <span id="sound-toggle"></span> &nbsp; R ·
+            <span id="motion-toggle"></span>
+          </p>
+          <p>T · END RUN &amp; RETURN TO TITLE</p>
         </div>
-        <p class="controls" data-testid="overlay-controls">
-          <span>WASD / Arrows · Move</span>
-          <span>Hold Space · Fire</span>
-          <span>Esc · Pause / Resume</span>
-
-          <button type="button" id="sound-toggle">Mute audio</button>
-          <button type="button" id="motion-toggle" aria-pressed="false">
-            Reduce motion
-          </button>
-        </p>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

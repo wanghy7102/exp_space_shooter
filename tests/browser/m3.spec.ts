@@ -77,11 +77,8 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   await expect(soundtrack).toHaveJSProperty("paused", false);
 
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Mute audio", exact: true }).focus();
-  await page.keyboard.press("Space");
-  await expect(
-    page.getByRole("button", { name: "Unmute audio" }),
-  ).toBeFocused();
+  await page.keyboard.press("m");
+  await expect(page.locator("#sound-toggle")).toHaveText("Unmute audio");
   await expect(soundtrack).toHaveJSProperty("paused", true);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Space");
@@ -90,9 +87,8 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
   await page.reload();
   await startCampaign(page);
   await page.keyboard.press("Escape");
-  const unmute = page.getByRole("button", { name: "Unmute audio" });
-  await expect(unmute).toBeVisible();
-  await unmute.click();
+  await expect(page.locator("#sound-toggle")).toHaveText("Unmute audio");
+  await page.keyboard.press("m");
   await page.keyboard.press("Escape");
   await expect
     .poll(() =>

@@ -75,7 +75,7 @@ export class GameRenderer {
     const updateLabels = pickupLabels(scene);
     // Later enemy allocations stay beneath the combat indicators.
     const graphics = scene.add.graphics().setDepth(1);
-    const button = document.querySelector<HTMLButtonElement>("#motion-toggle");
+    const button = document.querySelector<HTMLElement>("#motion-toggle");
     return combineUnsubscribes([
       button ? this.motion.connect(button) : () => undefined,
       flight.disconnect,

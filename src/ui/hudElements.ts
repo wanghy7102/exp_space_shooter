@@ -17,10 +17,7 @@ export const hudSelectors = {
   finalScore: "final-score",
   highScore: "high-score",
   restartPrompt: "restart-prompt",
-  overlayActions: "overlay-actions",
   overlayControls: "overlay-controls",
-  resumeButton: "resume-button",
-  titleButton: "title-button",
 } as const;
 
 export type HudElements = {

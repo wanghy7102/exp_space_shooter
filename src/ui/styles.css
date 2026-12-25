@@ -147,67 +147,8 @@ body {
 .final-score[hidden],
 .high-score[hidden],
 .restart-prompt[hidden],
-.overlay-actions[hidden],
 .controls[hidden] {
   display: none;
-}
-.overlay-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.overlay button {
-  padding: 10px 18px;
-  border: 2px solid #72ebd9;
-  background: #0f2438;
-  color: #e8fffb;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-.overlay button[hidden] {
-  display: none;
-}
-.overlay button:focus-visible {
-  outline: 2px solid #ffe066;
-  outline-offset: 2px;
-}
-.controls button {
-  padding: 0.35rem 0.65rem;
-  border: 1px solid #4b6681;
-  border-radius: 0.25rem;
-  background: #172538;
-  color: #e8f5ff;
-  font: inherit;
-  cursor: pointer;
-}
-.controls button:focus-visible {
-  outline: 2px solid #72ebd9;
-  outline-offset: 3px;
-}
-#playfield:focus-visible {
-  outline: none;
-}
-.controls button[aria-pressed="true"] {
-  border-color: #72ebd9;
-  color: #72ebd9;
-}
-.controls button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.controls {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  font-size: 12px;
-  color: #9bb4d4;
-}
-.controls {
-  justify-content: center;
 }
 .overlay {
   overflow: auto;
@@ -411,4 +352,33 @@ body:has([data-mode="title"])::before {
 .leaderboard small {
   font-size: 2.5cqw;
   letter-spacing: 0.1em;
+}
+
+.overlay:has(.controls:not([hidden])) {
+  background: linear-gradient(#02091ba8, #031328f7 45%, #02091be0);
+  gap: 4cqw;
+}
+.overlay:has(.controls:not([hidden])) h2 {
+  color: #e9fcff;
+  letter-spacing: 0.16em;
+  text-shadow: 0 0 18px #14a8ff;
+}
+.overlay:has(.controls:not([hidden])) > p:not([hidden]) {
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  color: #93ffff;
+  font-size: 3.5cqw;
+  text-shadow: 0 0 10px #008cff;
+}
+.overlay .controls:not([hidden]) {
+  display: grid;
+  gap: 2.5cqw;
+  border-top: 1px solid #36788d;
+  padding-top: 4cqw;
+}
+.overlay .controls p {
+  color: #a9cbde;
+  font-size: 2.75cqw;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }

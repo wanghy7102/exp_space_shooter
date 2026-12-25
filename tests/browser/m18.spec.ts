@@ -74,9 +74,9 @@ test("M18: verifies boss audio mute toggle and zero leftover nodes on restart", 
   await page.keyboard.press("Escape");
   const muteButton = page.locator("#sound-toggle");
   await expect(muteButton).toHaveText("Mute audio");
-  await muteButton.click();
+  await page.keyboard.press("m");
   await expect(muteButton).toHaveText("Unmute audio");
-  await muteButton.click();
+  await page.keyboard.press("m");
   await expect(muteButton).toHaveText("Mute audio");
   await page.keyboard.press("Escape");
 

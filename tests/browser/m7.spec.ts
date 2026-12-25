@@ -44,7 +44,8 @@ test("collects weapon and both specials, then loses weapons on damage", async ({
   );
   const fire = async () => {
     await page.keyboard.press("Space");
-    await page.clock.runFor(135);
+    // Let the outer plasma rays separate from the wing missiles before sampling.
+    await page.clock.runFor(160);
   };
   const colors = () =>
     page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
