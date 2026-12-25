@@ -2,6 +2,7 @@ import { maxWeaponLevel } from "../config/weapons";
 import {
   campaignConfig,
   aftermath,
+  dropThresholds,
   rewardModules,
   upgradeScaling,
 } from "../config/campaign";
@@ -11,8 +12,6 @@ import {
   type Unsubscribe,
 } from "../events/EventLoop";
 import type { Events, UpgradeId } from "../events/types";
-
-const killsPerDrop = { recovery: 2, first: 3, normal: 6, special: 5 } as const;
 
 /**
  * Grant exactly one permanent ship upgrade when each boss wave is cleared.
@@ -37,13 +36,17 @@ export class UpgradeSystem {
     this.upgrades = [...initialUpgrades];
   }
 
-  /** Subscribe to `wave:cleared` to award boss upgrades exactly once per wave. */
+  /**
+   * Subscribe to pickups, player damage, regular kills, movement, player position,
+   * and boss wave clears so weapon drops, recovery, and permanent rewards stay synced.
+   */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("pickup:collected", ({ kind }) => {
         if (kind !== "weapon" || this.weaponLevel === maxWeaponLevel) return;
         this.weaponLevel++;
         this.recoveryTarget = Math.max(this.recoveryTarget, this.weaponLevel);
+        if (this.weaponLevel === maxWeaponLevel) this.killsSinceModule = 0;
         this.notify(loop);
       }),
       loop.on("player:damaged", () => {
@@ -100,28 +103,32 @@ export class UpgradeSystem {
     });
   }
 
-  /** Count regular kills across waves. Defer drops on scripted pickup slots to avoid stacking. */
+  /**
+   * Count regular kills across waves (skipping bosses and freezing module progress
+   * at max cannon level). Defer drops on scripted pickup slots and prioritize
+   * weapon modules over specials so each kill releases at most one item.
+   */
   private drop(
     loop: EventLoop<Events>,
     { isBoss, dropPickup, x, y }: Events["enemy:killed"],
   ): void {
     if (isBoss) return;
-    this.killsSinceModule++;
+    if (this.weaponLevel < maxWeaponLevel) this.killsSinceModule++;
     this.killsSinceSpecial++;
     if (dropPickup) return;
     const moduleInterval =
       this.weaponLevel < this.recoveryTarget
-        ? killsPerDrop.recovery
+        ? dropThresholds.recovery
         : this.weaponLevel === 0
-          ? killsPerDrop.first
-          : killsPerDrop.normal;
+          ? dropThresholds.first
+          : dropThresholds.normal;
     if (
       this.weaponLevel < maxWeaponLevel &&
       this.killsSinceModule >= moduleInterval
     ) {
       this.killsSinceModule = 0;
       loop.emit({ type: "pickup:spawn", kind: "weapon", x, y });
-    } else if (this.killsSinceSpecial >= killsPerDrop.special) {
+    } else if (this.killsSinceSpecial >= dropThresholds.special) {
       this.killsSinceSpecial = 0;
       loop.emit({ type: "pickup:spawn", kind: this.nextSpecial, x, y });
       this.nextSpecial = this.nextSpecial === "missile" ? "blast" : "missile";

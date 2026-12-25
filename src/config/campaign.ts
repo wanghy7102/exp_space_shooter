@@ -1,12 +1,14 @@
 import {
   playerConfig,
   projectileConfig,
+  simulationConfig,
   viewport,
   waveOneSchedule,
   type PickupKind,
 } from "../config";
 import { allWaveDefinitions, type WaveDefinition } from "./sectors";
 import {
+  dropThresholds,
   getRewardModule,
   rewardModules,
   upgradeNames,
@@ -16,6 +18,7 @@ import {
 } from "./upgrades";
 
 export {
+  dropThresholds,
   getRewardModule,
   rewardModules,
   upgradeNames,
@@ -57,7 +60,7 @@ export const pickupConfig = {
   halfWidth: pickupWidth / 2,
   halfHeight: pickupHeight / 2,
   fallSpeedPxPerTick: 1.5, // 90 px/s
-  specialDurationTicks: 600, // 10 seconds at 60 Hz
+  specialDurationTicks: 7 * simulationConfig.ticksPerSecond, // 7.0 s at 60 Hz
   shieldDurationTicks: 360, // 6.0 s
   overchargeDurationTicks: 360, // 6.0 s
   shieldAbsorbInvulnerabilityTicks: 30, // 0.5 s grace after shield breaks
