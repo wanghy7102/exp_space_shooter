@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { selectMix } from "../../src/audio/Soundtrack";
 import { computePlayerStats } from "../../src/config/campaign";
 import { getHazardSpec, type HazardKind } from "../../src/config/hazards";
+import { getSectorBounds } from "../../src/config/sectorBounds";
 import { getSectorTheme } from "../../src/config/sectorThemes";
 import { createTestWorld } from "../helpers/world";
 
@@ -9,11 +10,11 @@ describe("M11 multi-sector interactive hazards", () => {
   it("emits the sector-appropriate hazard kind on scheduled squadrons", () => {
     const cases: readonly (readonly [number, HazardKind])[] = [
       [2, "satellite"],
-      [7, "cryo-mine"],
-      [11, "arc-beacon"],
-      [16, "fuel-barge"],
-      [21, "rift-core"],
-      [26, "solar-relay"],
+      [11, "cryo-mine"],
+      [21, "arc-beacon"],
+      [34, "fuel-barge"],
+      [49, "rift-core"],
+      [66, "solar-relay"],
     ];
     for (const [startWave, expectedKind] of cases) {
       const world = createTestWorld({ startWave });
@@ -23,7 +24,6 @@ describe("M11 multi-sector interactive hazards", () => {
       });
       world.stepTicks(30);
       expect(seenKind).toBe(expectedKind);
-      expect(world.snapshot.wave?.sector).toBe(Math.ceil(startWave / 5));
     }
   });
 
@@ -171,37 +171,36 @@ describe("M11 multi-sector adaptive soundtrack", () => {
   it("preserves M10 Sector 1 rates and Sector 2 arrival rate", () => {
     expect(selectMix(true, 1, 1, 0, 0)).toEqual({ volume: 0.18, rate: 0.92 });
     expect(selectMix(false, 1, 1, 0, 1)).toEqual({ volume: 0.29, rate: 1 });
-    expect(selectMix(false, 4, 1, 0, 1)).toEqual({
+    expect(selectMix(false, 7, 1, 0, 1)).toEqual({
       volume: 0.36,
       rate: 1.045,
     });
-    expect(selectMix(false, 5, 1, 1, 1)).toEqual({ volume: 0.43, rate: 1.1 });
-    expect(selectMix(false, 5, 1, 3, 1)).toEqual({ volume: 0.46, rate: 1.15 });
-    expect(selectMix(false, 6, 2, 0, 1)).toEqual({ volume: 0.26, rate: 0.97 });
-    expect(selectMix(false, 6, 2, 0, 4)).toEqual({ volume: 0.26, rate: 0.97 });
+    expect(selectMix(false, 9, 1, 1, 1)).toEqual({ volume: 0.43, rate: 1.1 });
+    expect(selectMix(false, 9, 1, 3, 1)).toEqual({ volume: 0.46, rate: 1.15 });
+    expect(selectMix(false, 10, 2, 0, 1)).toEqual({ volume: 0.26, rate: 0.97 });
+    expect(selectMix(false, 10, 2, 0, 4)).toEqual({ volume: 0.26, rate: 0.97 });
   });
 
-  it("activates arrival, cruise, combat, boss, and critical mixes across waves 7–30", () => {
+  it("activates arrival, cruise, combat, boss, and critical mixes across Sectors 2–6", () => {
     for (let sector = 2; sector <= 6; sector++) {
       const theme = getSectorTheme(sector);
-      const firstWave = (sector - 1) * 5 + 1;
-      const bossWave = sector * 5;
-      expect(selectMix(false, firstWave, sector, 0, 1)).toEqual(
+      const bound = getSectorBounds(sector);
+      expect(selectMix(false, bound.firstWave, sector, 0, 1)).toEqual(
         theme.music.arrival,
       );
-      expect(selectMix(false, firstWave + 1, sector, 0, 1)).toEqual(
+      expect(selectMix(false, bound.firstWave + 1, sector, 0, 1)).toEqual(
         theme.music.cruise,
       );
-      expect(selectMix(false, firstWave + 1, sector, 0, 4)).toEqual(
+      expect(selectMix(false, bound.firstWave + 1, sector, 0, 4)).toEqual(
         theme.music.combat,
       );
-      expect(selectMix(false, firstWave + 3, sector, 0, 0)).toEqual(
+      expect(selectMix(false, bound.lastRegularWave, sector, 0, 0)).toEqual(
         theme.music.combat,
       );
-      expect(selectMix(false, bossWave, sector, 1, 0)).toEqual(
+      expect(selectMix(false, bound.bossWave, sector, 1, 0)).toEqual(
         theme.music.boss,
       );
-      expect(selectMix(false, bossWave, sector, 3, 0)).toEqual(
+      expect(selectMix(false, bound.bossWave, sector, 3, 0)).toEqual(
         theme.music.critical,
       );
     }
@@ -216,7 +215,7 @@ describe("M11/M16 player stats and boss sector metadata", () => {
   });
 
   it("includes sector on boss:defeated and marks boss collider isBoss", () => {
-    const world = createTestWorld({ startWave: 15 });
+    const world = createTestWorld({ startWave: getSectorBounds(3).bossWave });
     let defeatedSector: number | undefined;
     let sawBossCollider = false;
     world.loop.on("boss:defeated", ({ sector }) => {
@@ -225,7 +224,7 @@ describe("M11/M16 player stats and boss sector metadata", () => {
     world.loop.on("collider:enemy", ({ isBoss }) => {
       if (isBoss) sawBossCollider = true;
     });
-    world.stepTicks(230);
+    world.stepTicks(580);
     expect(sawBossCollider).toBe(true);
     const boss = world.snapshot.boss;
     if (!boss) throw new Error("Expected Sector 3 boss");

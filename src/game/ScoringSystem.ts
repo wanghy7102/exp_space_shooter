@@ -51,6 +51,13 @@ export class ScoringSystem {
   private connectWaveEvents(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("wave:start", () => this.resetWaveCounters()),
+      loop.on("boss:staging", ({ phase }) => {
+        this.intermission =
+          phase === "empty-sky" ||
+          phase === "rumble" ||
+          phase === "shadow" ||
+          phase === "approach";
+      }),
       loop.on("boss:spawn", ({ bossId }) => {
         this.activeBossId = bossId;
       }),

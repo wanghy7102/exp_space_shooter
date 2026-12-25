@@ -96,9 +96,9 @@ it("accelerates recovery only after damage, skips bosses and stops modules at ma
 });
 
 it("carries cannon stage across boss extra life and resets weapon level on damage", () => {
-  const world = createTestWorld({ startWave: 5 });
+  const world = createTestWorld({ startWave: 9 });
   collect(world, "weapon");
-  world.loop.emit({ type: "wave:cleared", waveNumber: 5, isBossWave: true });
+  world.loop.emit({ type: "wave:cleared", waveNumber: 9, isBossWave: true });
   finishBossAftermath(world);
   expect(world.render().player?.lives).toBe(4);
   expect(world.snapshot.player?.weaponLevel).toBe(1);

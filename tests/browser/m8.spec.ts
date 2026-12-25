@@ -11,7 +11,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
       await page.emulateMedia({ reducedMotion });
       await page.clock.install();
       await page.goto("./?wave=2&autostart=1");
-      await expect(page.getByTestId("wave-number")).toHaveText("2 / 30");
+      await expect(page.getByTestId("wave-number")).toHaveText("2 / 84");
       await page.clock.pauseAt(
         new Date(await page.evaluate(() => Date.now() + 100)),
       );

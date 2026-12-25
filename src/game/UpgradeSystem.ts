@@ -6,14 +6,26 @@ import {
   type Unsubscribe,
 } from "../events/EventLoop";
 import type { Events } from "../events/types";
+import { bossDestructionNodes, getDetonationOrder } from "../utils/bossStaging";
+
+interface PendingDestruction {
+  readonly waveNumber: number;
+  readonly bossId: number;
+  readonly sector: number;
+  elapsed: number;
+  readonly totalTicks: number;
+  emittedImpacts: number;
+  emittedFinal: boolean;
+}
 
 /**
- * Manage regular-enemy weapon/special drops with recovery pacing and emit
- * exactly one automatic extra life award after each boss destruction sequence.
+ * Manage regular-enemy weapon/special drops with recovery pacing, coordinate
+ * sector-varied chained boss destruction beats, and award one automatic extra
+ * life after the silent beat decays.
  */
 export class UpgradeSystem {
-  private pendingWave: number | undefined;
-  private remainingTicks = 0;
+  private pending: PendingDestruction | undefined;
+  private lastDefeated: { bossId: number; sector: number } | undefined;
   private runEnded = false;
   private recoveryTarget: number;
   private killsSinceModule = 0;
@@ -28,7 +40,7 @@ export class UpgradeSystem {
 
   /**
    * Subscribe to pickups, player damage, regular kills, defeat, movement, and
-   * boss wave clears so weapon drops, recovery, and extra lives stay synced.
+   * boss wave clears so weapon drops, recovery, destruction beats, and extra lives stay synced.
    */
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
@@ -44,6 +56,9 @@ export class UpgradeSystem {
         this.recoveryTarget = Math.max(1, this.recoveryTarget);
         this.notify(loop);
       }),
+      loop.on("boss:defeated", ({ bossId, sector }) => {
+        this.lastDefeated = { bossId, sector };
+      }),
       loop.on("player:defeated", () => {
         this.cancelPendingAward();
       }),
@@ -55,35 +70,81 @@ export class UpgradeSystem {
     ]);
   }
 
-  /** Cancel any pending boss extra-life award once the run has ended. */
+  /** Cancel any pending boss destruction/extra-life award once the run has ended. */
   private cancelPendingAward(): void {
     this.runEnded = true;
-    this.pendingWave = undefined;
-    this.remainingTicks = 0;
+    this.pending = undefined;
   }
 
-  /** Start the destruction countdown on boss clear and award one life when it finishes. */
+  /** Start chained destruction on boss clear and award one life after silent beat. */
   private connectBossLifeAwards(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("wave:cleared", ({ waveNumber, isBossWave }) => {
         if (
           !isBossWave ||
           this.runEnded ||
-          this.pendingWave !== undefined ||
+          this.pending !== undefined ||
           this.awardedWaves.has(waveNumber)
         ) {
           return;
         }
-        this.pendingWave = waveNumber;
-        this.remainingTicks = aftermath.burstTicks + aftermath.quietTicks;
+        const bossId = this.lastDefeated?.bossId ?? waveNumber;
+        const sector = this.lastDefeated?.sector ?? 1;
+        this.pending = {
+          waveNumber,
+          bossId,
+          sector,
+          elapsed: 0,
+          totalTicks: aftermath.burstTicks + aftermath.quietTicks,
+          emittedImpacts: 0,
+          emittedFinal: false,
+        };
         loop.emit({ type: "boss:aftermath", stage: "destroying" });
+        this.emitDestructionBeats(loop, this.pending);
       }),
       loop.on("move", () => {
-        if (this.runEnded || this.pendingWave === undefined) return;
-        if (this.remainingTicks <= 0 || --this.remainingTicks > 0) return;
-        this.awardLife(loop);
+        const pending = this.pending;
+        if (this.runEnded || !pending) return;
+        pending.elapsed += 1;
+        this.emitDestructionBeats(loop, pending);
+        if (pending.elapsed >= pending.totalTicks) {
+          this.awardLife(loop);
+        }
       }),
     ]);
+  }
+
+  /** Emit staggered sector-ordered component impact cues and one final blast cue. */
+  private emitDestructionBeats(
+    loop: EventLoop<Events>,
+    pending: PendingDestruction,
+  ): void {
+    const order = getDetonationOrder(pending.sector);
+    const impactCount = bossDestructionNodes.length - 1;
+    while (
+      pending.emittedImpacts < impactCount &&
+      pending.elapsed >= pending.emittedImpacts * aftermath.impactIntervalTicks
+    ) {
+      const nodeIndex = order[pending.emittedImpacts] ?? pending.emittedImpacts;
+      pending.emittedImpacts += 1;
+      loop.emit({
+        type: "boss:destructionBeat",
+        sector: pending.sector,
+        bossId: pending.bossId,
+        kind: "impact",
+        nodeIndex,
+      });
+    }
+    if (!pending.emittedFinal && pending.elapsed >= aftermath.chainTicks) {
+      pending.emittedFinal = true;
+      loop.emit({
+        type: "boss:destructionBeat",
+        sector: pending.sector,
+        bossId: pending.bossId,
+        kind: "final-blast",
+        nodeIndex: order[impactCount] ?? impactCount,
+      });
+    }
   }
 
   /** Publish weapon-stage changes to the player entity. */
@@ -131,10 +192,10 @@ export class UpgradeSystem {
 
   /** Award exactly one extra life for the cleared boss wave. */
   private awardLife(loop: EventLoop<Events>): void {
-    const waveNumber = this.pendingWave;
-    if (waveNumber === undefined || this.awardedWaves.has(waveNumber)) return;
-    this.pendingWave = undefined;
-    this.awardedWaves.add(waveNumber);
-    loop.emit({ type: "boss:lifeAwarded", waveNumber });
+    const pending = this.pending;
+    if (!pending || this.awardedWaves.has(pending.waveNumber)) return;
+    this.pending = undefined;
+    this.awardedWaves.add(pending.waveNumber);
+    loop.emit({ type: "boss:lifeAwarded", waveNumber: pending.waveNumber });
   }
 }

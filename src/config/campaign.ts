@@ -6,22 +6,27 @@ import {
   waveOneSchedule,
   type PickupKind,
 } from "../config";
+import {
+  bossWaveNumbers,
+  getSectorForWave,
+  isBossWaveNumber,
+  totalCampaignWaves,
+} from "./sectorBounds";
 import { allWaveDefinitions, type WaveDefinition } from "./sectors";
 import { dropThresholds } from "./upgrades";
 
-export { dropThresholds, type WaveDefinition };
+export { dropThresholds, isBossWaveNumber, type WaveDefinition };
 
-/** Campaign structural parameters (30-wave M16 baseline before M17 expansion). */
+/** Campaign structural parameters derived from the single-source sector bounds. */
 export const campaignConfig = {
-  totalWaves: 30,
-  bossInterval: 5,
-  bossWaves: [5, 10, 15, 20, 25, 30] as const,
+  totalWaves: totalCampaignWaves,
+  bossWaves: bossWaveNumbers,
 } as const;
 
 const pickupWidth = 20;
 const pickupHeight = 20;
 
-/** Provisional M2 scoring and combo tuning (rates per 60 Hz simulation tick). */
+/** Scoring and combo tuning (rates per 60 Hz simulation tick). */
 export const scoringConfig = {
   enemyPoints: {
     straight: 100,
@@ -50,10 +55,14 @@ export const pickupConfig = {
   escapeY: viewport.height + pickupHeight / 2,
 } as const;
 
-/** Boss destruction timing before awarding an automatic extra life. */
+/** Chained boss destruction timing before the silent beat and automatic life award. */
 export const aftermath = {
-  burstTicks: 78,
-  quietTicks: 42,
+  chainTicks: 96, // 1.6 s staggered component explosions
+  rumbleDecayTicks: 66, // 1.1 s final blast, shockwave, and trailing rumble decay
+  silentBeatTicks: 36, // 0.6 s silent beat after sound decays
+  burstTicks: 162, // chainTicks + rumbleDecayTicks
+  quietTicks: 36, // silentBeatTicks
+  impactIntervalTicks: 24, // 4 staggered impacts at ticks 0, 24, 48, 72; final blast at 96
 } as const;
 
 export interface ComputedPlayerStats {
@@ -133,19 +142,15 @@ export const bossConfig = {
   patrolY: 112,
   minX: bossHalfWidth + 16,
   maxX: viewport.width - bossHalfWidth - 16,
-  enterSpeedPxPerTick: 2.2,
+  // Descend from spawnY (-52) to patrolY (112) cleanly over the 2-second (120-tick) approach.
+  enterSpeedPxPerTick: (112 - -bossHalfHeight) / 120,
   verticalBobPeriodTicks: 180,
   spreadAngleStepRad: 0.24,
   aimedBurstOffsetPx: 26,
   aimedBurstSpreadRad: 0.14,
 } as const;
 
-/** Return true when a wave number is one of the six scheduled boss waves. */
-export function isBossWaveNumber(waveNumber: number): boolean {
-  return (campaignConfig.bossWaves as readonly number[]).includes(waveNumber);
-}
-
-/** Return the deterministic wave definition for wave 1..30 (non-finite defaults to 1). */
+/** Return the deterministic wave definition for wave 1..84 (non-finite defaults to 1). */
 export function getWaveDefinition(waveNumber: number): WaveDefinition {
   const safeWave = Number.isFinite(waveNumber) ? Math.trunc(waveNumber) : 1;
   const clamped = Math.max(1, Math.min(safeWave, campaignConfig.totalWaves));
@@ -153,7 +158,7 @@ export function getWaveDefinition(waveNumber: number): WaveDefinition {
   if (defined) return defined;
   return {
     waveNumber: clamped,
-    sector: Math.ceil(clamped / campaignConfig.bossInterval),
+    sector: getSectorForWave(clamped),
     enemies: waveOneSchedule,
     boss: null,
   };

@@ -47,6 +47,13 @@ export class ProjectilePool {
   connect(loop: EventLoop<Events>): Unsubscribe {
     return combineUnsubscribes([
       loop.on("boss:aftermath", () => this.projectiles.clear()),
+      loop.on("boss:staging", ({ phase }) => {
+        if (phase === "clearing-drops" || phase === "empty-sky") {
+          for (const [id, shot] of this.projectiles.entries()) {
+            if (shot.owner === "enemy") this.projectiles.delete(id);
+          }
+        }
+      }),
       loop.on("wave:start", ({ seamless }) => {
         if (!seamless) this.projectiles.clear();
       }),

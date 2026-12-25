@@ -16,11 +16,31 @@ async function installCampaignDriver(page: Page): Promise<void> {
     };
     const emit = EventLoop.prototype.emit;
     let hitId = 0;
+    let fastForwarding = false;
     EventLoop.prototype.emit = function (
       this: EventLoop<Events>,
       event: CampaignEvent,
     ) {
+      if (event.type === "advance" && !fastForwarding) {
+        fastForwarding = true;
+        try {
+          for (let i = 0; i < 6; i++) emit.call(this, event);
+        } finally {
+          fastForwarding = false;
+        }
+        return;
+      }
       emit.call(this, event);
+      if (event.type === "collider:satellite") {
+        emit.call(this, {
+          type: "satellite:destroyed",
+          x: event.box.x,
+          y: event.box.y,
+          kind: event.kind,
+          projectileId: --hitId,
+        });
+        return;
+      }
       if (event.type !== "enemy:spawn" && event.type !== "boss:spawn") return;
       emit.call(this, {
         type: "collision:playerShotHitEnemy",
@@ -32,7 +52,7 @@ async function installCampaignDriver(page: Page): Promise<void> {
   });
 }
 
-test("rehearses all 30 waves earning lives 4..9 and restarts cleanly via fresh Enter", async ({
+test("rehearses all 84 waves earning lives 4..9 and restarts cleanly via fresh Enter", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -41,18 +61,22 @@ test("rehearses all 30 waves earning lives 4..9 and restarts cleanly via fresh E
   await expect(page.getByTestId("run-status")).toHaveText("title");
   await installCampaignDriver(page);
   await startCampaign(page);
+  await expect(page.getByTestId("run-status")).toHaveText("playing");
 
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 200)),
+  );
   await expect
     .poll(
       async () => {
-        await page.clock.runFor(600);
+        await page.clock.runFor(1000);
         return page.getByTestId("run-status").textContent();
       },
       { intervals: [10], timeout: 90_000 },
     )
     .toBe("victory");
 
-  await expect(page.getByTestId("wave-number")).toHaveText("30 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("84 / 84");
   await expect(page.getByTestId("lives")).toHaveText("9");
   await expect(page.getByTestId("run-outcome")).toHaveText("Victory");
   await expect(page.getByTestId("overlay-actions")).toBeHidden();
@@ -60,9 +84,10 @@ test("rehearses all 30 waves earning lives 4..9 and restarts cleanly via fresh E
   await expect(page.getByTestId("restart-prompt")).toHaveText(
     "Press Enter to restart",
   );
+  await page.clock.resume();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
-  await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
   await expect(page.getByTestId("lives")).toHaveText("3");
   await expect(page.getByTestId("score")).toHaveText("0");
 });

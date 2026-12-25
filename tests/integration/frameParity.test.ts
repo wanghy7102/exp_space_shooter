@@ -124,7 +124,7 @@ describe("Frame partition determinism", () => {
     const runBoss = (chunkPattern: readonly number[]) => {
       const store = new Map<string, string>();
       const world = createTestWorld({
-        startWave: 5,
+        startWave: 9,
         storage: {
           getItem: (k) => store.get(k) ?? null,
           setItem: (k, v) => {
@@ -132,8 +132,8 @@ describe("Frame partition determinism", () => {
           },
         },
       });
-      for (let block = 0; block < 60; block++) {
-        if (block === 4) {
+      for (let block = 0; block < 130; block++) {
+        if (block === 90) {
           world.loop.emit({
             type: "pickup:spawn",
             kind: "overcharge",
@@ -141,7 +141,7 @@ describe("Frame partition determinism", () => {
             y: playerConfig.startY,
           });
         }
-        if (block === 22) {
+        if (block === 85) {
           const boss = world.snapshot.boss;
           if (boss) {
             world.loop.emit({
@@ -151,14 +151,6 @@ describe("Frame partition determinism", () => {
               damage: boss.maxHp,
             });
           }
-        }
-        for (const enemy of world.snapshot.enemies) {
-          world.loop.emit({
-            type: "collision:playerShotHitEnemy",
-            projectileId: 1000 + block * 10 + enemy.id,
-            enemyId: enemy.id,
-            damage: enemy.hp,
-          });
         }
         for (const delta of chunkPattern) {
           world.session.frame(delta);
@@ -180,7 +172,7 @@ describe("Frame partition determinism", () => {
     expect(sixtyHz).toEqual(coarse);
     expect(uneven).toEqual(coarse);
     expect(coarse.status).toBe("playing");
-    expect(coarse.wave).toBe(6);
+    expect(coarse.wave).toBe(10);
     expect(coarse.lives).toBe(4);
   });
 });

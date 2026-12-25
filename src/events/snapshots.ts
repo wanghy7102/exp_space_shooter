@@ -7,6 +7,14 @@ export type RunOutcome = "game-over" | "victory";
 export type RunStatus =
   "playing" | "destroying" | "paused" | "title" | RunOutcome;
 export type PlayerHitSource = "satellite" | "enemy" | "enemy-projectile";
+export type BossStagingPhase =
+  "clearing-drops" | "empty-sky" | "rumble" | "shadow" | "approach" | "combat";
+
+export interface BossStagingSnapshot {
+  readonly phase: BossStagingPhase;
+  readonly sector: number;
+  readonly progress: number;
+}
 
 export interface ColliderBox {
   readonly x: number;

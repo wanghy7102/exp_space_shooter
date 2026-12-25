@@ -8,7 +8,7 @@ test("collects weapon and both specials, then loses weapons on damage", async ({
   page,
 }) => {
   await page.clock.install();
-  await page.goto("./?wave=11&weaponLevel=3&autostart=1");
+  await page.goto("./?wave=21&weaponLevel=3&autostart=1");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
   await page.evaluate(async () => {
     const moduleUrl = "/src/events/EventLoop.ts";

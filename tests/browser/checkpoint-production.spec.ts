@@ -16,9 +16,9 @@ test("production ignores campaign fixtures and legacy checkpoints and opens titl
     );
     localStorage.setItem("space-shooter:high-score:v1", JSON.stringify(4200));
   });
-  await page.goto("./?wave=30&lives=1&score=1250&autostart=1");
+  await page.goto("./?wave=84&lives=1&score=1250&autostart=1");
   await expect(page.getByTestId("run-status")).toHaveText("title");
-  await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
   await expect(page.getByTestId("lives")).toHaveText("3");
   await expect(page.getByTestId("score")).toHaveText("0");
   expect(

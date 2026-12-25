@@ -11,21 +11,22 @@ test("silences the track during boss destruction, awards an extra life, and adva
   page,
 }, testInfo) => {
   await page.clock.install();
-  await page.goto("./?wave=10&autostart=1&weaponLevel=4");
+  await page.goto("./?wave=20&autostart=1&weaponLevel=4");
   await installPlayerShotMultiplier(page, 24);
   const status = page.getByTestId("run-status");
   await expect(status).toHaveText("playing");
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 200)),
   );
+  await page.clock.runFor(6200);
   await page.keyboard.down("Space");
   await expect
     .poll(
       async () => {
-        await page.clock.runFor(100);
+        await page.clock.runFor(250);
         return page.getByTestId("boss-warning").isVisible();
       },
-      { intervals: [10] },
+      { intervals: [10], timeout: 10_000 },
     )
     .toBe(true);
   await page
@@ -41,14 +42,14 @@ test("silences the track during boss destruction, awards an extra life, and adva
     )
     .toBe("destroying");
   await page.keyboard.up("Space");
-  await page.clock.runFor(750);
+  await page.clock.runFor(900);
   await page
     .locator("canvas")
     .screenshot({ path: testInfo.outputPath("bursts.png") });
   await expect(page.getByTestId("soundtrack")).toHaveJSProperty("paused", true);
-  await page.clock.runFor(1500);
+  await page.clock.runFor(3500);
   await expect(status).toHaveText("playing");
-  await expect(page.getByTestId("wave-number")).toHaveText("11 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("21 / 84");
   await expect(page.getByTestId("lives")).toHaveText("4");
   await expect(page.getByTestId("life-award")).toBeVisible();
   await page.clock.resume();

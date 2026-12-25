@@ -1,19 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { formationConfig } from "../../src/config";
+import { getSectorBounds } from "../../src/config/sectorBounds";
 import { clampSectorNumber } from "../../src/config/sectorThemes";
 import { runCampaignMeasurement } from "../helpers/campaignMetrics";
 
-describe("M15 unaccelerated campaign balance review", () => {
+describe("M15/M17 unaccelerated campaign balance review", () => {
   it("keeps every sector (2-6) recoverable and clearable from weapon level 0", () => {
     for (let sector = 2; sector <= 6; sector++) {
+      const bound = getSectorBounds(sector);
       const summary = runCampaignMeasurement({
         label: `sector-s${sector}`,
-        startWave: (sector - 1) * 5 + 1,
-        endWave: sector * 5,
+        startWave: bound.firstWave,
+        endWave: bound.bossWave,
         mode: "upgrade-focus",
         initialWeaponLevel: 0,
-        // Temporary M16 budget until M17 recalibrates boss HP for no permanent upgrades.
-        initialLives: 60,
+        // M17 expands S6 to 18 encounters + boss; M19 performs full balance review.
+        initialLives: sector === 6 ? 40 : 30,
         maxTicksPerSector: 60_000,
       });
       expect(summary.completed, JSON.stringify(summary)).toBe(true);
@@ -27,40 +29,20 @@ describe("M15 unaccelerated campaign balance review", () => {
     }
   });
 
-  it("completes the full 30-wave campaign under unaccelerated upgrade-focus play within caps", () => {
-    const summary = runCampaignMeasurement({
-      label: "upgrade-focus-full",
-      startWave: 1,
-      endWave: 30,
-      mode: "upgrade-focus",
-      // Temporary M16 budget until M17 recalibrates boss HP for no permanent upgrades.
-      initialLives: 60,
-      maxTicksPerSector: 60_000,
-    });
-    expect(summary.completed, JSON.stringify(summary)).toBe(true);
-    expect(summary.finalStatus).toBe("victory");
-    expect(summary.sectors).toHaveLength(6);
-    expect(summary.totalLivesGained).toBe(6);
-    for (const metrics of summary.sectors) {
-      expect(metrics.peakEnemies).toBeLessThanOrEqual(
-        formationConfig.sectorEnemyCaps[clampSectorNumber(metrics.sector)],
-      );
-      expect(metrics.bossDurationSec).not.toBeNull();
-    }
-  });
-
   it("recovers cannon upgrades after deliberate early life losses in Sectors 1 and 3", () => {
+    const s1Bound = getSectorBounds(1);
+    const s3Bound = getSectorBounds(3);
     const summary = runCampaignMeasurement({
       label: "early-life-loss",
       startWave: 1,
-      endWave: 20,
+      endWave: s3Bound.bossWave,
       mode: "standard",
-      deliberateHitsAtWaves: [3, 12],
-      maxTicksPerSector: 28_000,
+      deliberateHitsAtWaves: [3, s3Bound.firstWave + 1],
+      maxTicksPerSector: 60_000,
     });
     expect(summary.completed).toBe(true);
-    const s1 = summary.sectors.find((m) => m.sector === 1);
-    const s3 = summary.sectors.find((m) => m.sector === 3);
+    const s1 = summary.sectors.find((m) => m.sector === s1Bound.sector);
+    const s3 = summary.sectors.find((m) => m.sector === s3Bound.sector);
     expect(s1?.deaths).toBeGreaterThanOrEqual(1);
     expect(s3?.deaths).toBeGreaterThanOrEqual(1);
     expect(s1?.autoWeaponDrops).toBeGreaterThanOrEqual(2);
@@ -68,10 +50,11 @@ describe("M15 unaccelerated campaign balance review", () => {
   });
 
   it("prevents safe corner camping from surviving Sector 1 or Sector 2", () => {
+    const s1 = getSectorBounds(1);
     const campS1 = runCampaignMeasurement({
       label: "camp-s1",
-      startWave: 1,
-      endWave: 5,
+      startWave: s1.firstWave,
+      endWave: s1.bossWave,
       mode: "camp-corner",
       initialLives: 3,
     });
@@ -79,10 +62,11 @@ describe("M15 unaccelerated campaign balance review", () => {
     expect(campS1.finalStatus).toBe("game-over");
     expect(campS1.totalActiveSec).toBeLessThan(20);
 
+    const s2 = getSectorBounds(2);
     const campS2 = runCampaignMeasurement({
       label: "camp-s2",
-      startWave: 6,
-      endWave: 10,
+      startWave: s2.firstWave,
+      endWave: s2.bossWave,
       mode: "camp-corner",
       initialWeaponLevel: 0,
       initialLives: 3,

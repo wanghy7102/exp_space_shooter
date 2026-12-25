@@ -26,12 +26,12 @@ export interface BossLoadoutProfile {
 export const typicalM13BossLoadouts: Readonly<
   Record<number, BossLoadoutProfile>
 > = {
-  5: { label: "typical", weaponLevel: 1 },
-  10: { label: "typical", weaponLevel: 2 },
-  15: { label: "typical", weaponLevel: 3 },
-  20: { label: "typical", weaponLevel: 4 },
-  25: { label: "typical", weaponLevel: 4 },
-  30: { label: "typical", weaponLevel: 4 },
+  9: { label: "typical", weaponLevel: 1 },
+  20: { label: "typical", weaponLevel: 2 },
+  33: { label: "typical", weaponLevel: 3 },
+  48: { label: "typical", weaponLevel: 4 },
+  65: { label: "typical", weaponLevel: 4 },
+  84: { label: "typical", weaponLevel: 4 },
 };
 
 /** Max cannon loadout for verifying phase visibility under burst fire. */

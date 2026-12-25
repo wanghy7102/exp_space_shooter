@@ -5,6 +5,7 @@ import {
   viewport,
 } from "../../src/config";
 import { campaignConfig } from "../../src/config/campaign";
+import { getSectorForWave } from "../../src/config/sectorBounds";
 import { maxWeaponLevel } from "../../src/config/weapons";
 import type {
   AxisInput,
@@ -212,9 +213,9 @@ export function runCampaignMeasurement(options: {
 }): CampaignRunSummary {
   const startWave = options.startWave ?? 1;
   const endWave = options.endWave ?? campaignConfig.totalWaves;
-  const maxTicks =
-    (options.maxTicksPerSector ?? 20_000) *
-    (Math.ceil(endWave / 5) - Math.ceil(startWave / 5) + 1);
+  const sectorSpan =
+    getSectorForWave(endWave) - getSectorForWave(startWave) + 1;
+  const maxTicks = (options.maxTicksPerSector ?? 36_000) * sectorSpan;
   const world = createTestWorld({
     startWave,
     initialWeaponLevel: options.initialWeaponLevel ?? 0,
@@ -223,7 +224,7 @@ export function runCampaignMeasurement(options: {
 
   const sectorMap = new Map<number, SectorMetrics>();
   const getSector = (wave: number) => {
-    const sector = Math.ceil(wave / 5);
+    const sector = getSectorForWave(wave);
     let m = sectorMap.get(sector);
     if (!m) {
       m = makeSectorMetrics(sector);

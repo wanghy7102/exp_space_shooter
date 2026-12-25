@@ -4,6 +4,8 @@ import type { HazardKind } from "../config/hazards";
 import type {
   AxisInput,
   BossSnapshot,
+  BossStagingPhase,
+  BossStagingSnapshot,
   ColliderBox,
   EnemySnapshot,
   PickupSnapshot,
@@ -23,6 +25,8 @@ export type { EnemyKind, HazardKind, PickupKind };
 export type {
   AxisInput,
   BossSnapshot,
+  BossStagingPhase,
+  BossStagingSnapshot,
   ColliderBox,
   EnemySnapshot,
   PickupSnapshot,
@@ -161,6 +165,19 @@ export type Events = {
     x: number;
     y: number;
   };
+  "boss:staging": {
+    type: "boss:staging";
+    phase: BossStagingPhase;
+    sector: number;
+    progress: number;
+  };
+  "boss:destructionBeat": {
+    type: "boss:destructionBeat";
+    sector: number;
+    bossId: number;
+    kind: "impact" | "final-blast";
+    nodeIndex: number;
+  };
   "boss:lifeAwarded": {
     type: "boss:lifeAwarded";
     waveNumber: number;
@@ -278,6 +295,10 @@ export type Events = {
     enemies: readonly EnemySnapshot[];
   };
   "render:boss": { type: "render:boss"; boss: BossSnapshot | undefined };
+  "render:bossStaging": {
+    type: "render:bossStaging";
+    staging: BossStagingSnapshot | undefined;
+  };
   "render:pickups": {
     type: "render:pickups";
     pickups: readonly PickupSnapshot[];

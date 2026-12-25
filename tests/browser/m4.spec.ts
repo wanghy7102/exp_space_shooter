@@ -51,7 +51,7 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   await page.reload();
   await expect(motion).toHaveAttribute("aria-pressed", "false");
   await startCampaign(page);
-  await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
 });
 
 test("ignores legacy checkpoint saves on launch and opens straight to title", async ({
@@ -76,5 +76,5 @@ test("ignores legacy checkpoint saves on launch and opens straight to title", as
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
-  await expect(page.getByTestId("wave-number")).toHaveText("1 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
 });

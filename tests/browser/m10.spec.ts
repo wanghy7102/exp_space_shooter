@@ -80,6 +80,6 @@ test("a cannon drop on the final kill keeps its prompt across a seamless boundar
     };
   });
   await page.clock.runFor(50);
-  await expect(page.getByTestId("wave-number")).toHaveText("2 / 30");
+  await expect(page.getByTestId("wave-number")).toHaveText("2 / 84");
   expect(await marker(page, 0xecf8ff, [10, 430, 460, 45])).toBeGreaterThan(50);
 });
