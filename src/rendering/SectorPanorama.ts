@@ -1,3 +1,4 @@
+import { planetTexture } from "./planet";
 import type Phaser from "phaser";
 import { viewport } from "../config";
 import { clampSectorNumber } from "../config/sectorThemes";
@@ -124,6 +125,7 @@ const sectorLandmarks: Readonly<Record<number, SectorLandmark>> = {
  * wisps, sector celestial landmarks, near stars & outer-margin debris).
  */
 export class SectorPanorama {
+  private planet?: Phaser.GameObjects.Image;
   private sector = 0;
   private scrollProgress = 0;
   private targetProgress = 0;
@@ -134,6 +136,7 @@ export class SectorPanorama {
     const safe = clampSectorNumber(sector);
     if (safe === this.sector) return;
     this.sector = safe;
+    this.driftTick = 0;
     this.scrollProgress = clamp01(initialProgress);
     this.targetProgress = this.scrollProgress;
   }
@@ -183,7 +186,13 @@ export class SectorPanorama {
         landmark.nebulaColor,
         travel * panoramaConfig.nebulaSpeed,
       );
-      this.drawLandmark(g, landmark, travel * panoramaConfig.planetSpeed);
+      // Limit ambient drift so later encounters still contribute visible travel.
+      const ambient = reducedMotion ? 0 : 95 * Math.tanh(this.driftTick / 6500);
+      this.drawLandmark(
+        g,
+        landmark,
+        progress * 240 * panoramaConfig.planetSpeed + ambient,
+      );
     }
     this.drawEdgeDebris(g, travel * panoramaConfig.foregroundSpeed);
   }
@@ -216,24 +225,13 @@ export class SectorPanorama {
     l: SectorLandmark,
     offset: number,
   ): void {
-    const y = l.baseY + (offset % 180);
-    g.fillStyle(l.planetColor, 0.72).fillCircle(l.planetX, y, l.radius);
-    g.lineStyle(2, l.rimColor, 0.35).strokeCircle(l.planetX, y, l.radius);
-    if (l.hasRing) {
-      g.lineStyle(3, l.rimColor, 0.26).strokeEllipse(
-        l.planetX,
-        y,
-        l.radius * 2.7,
-        l.radius * 0.58,
-      );
+    const key = planetTexture(g.scene, l);
+    if (!this.planet) {
+      this.planet = g.scene.add.image(l.planetX, l.baseY, key).setScale(0.5);
+      g.scene.children.moveBelow(this.planet, g);
     }
-    if (l.hasTwinMoon) {
-      g.fillStyle(l.rimColor, 0.28).fillCircle(
-        l.planetX - l.radius * 0.8,
-        y + l.radius * 0.55,
-        11,
-      );
-    }
+    if (this.planet.texture.key !== key) this.planet.setTexture(key);
+    this.planet.setPosition(l.planetX, l.baseY + offset);
   }
 
   /** Paint dark foreground debris silhouettes strictly along outer margins. */

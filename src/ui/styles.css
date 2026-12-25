@@ -236,3 +236,179 @@ body {
   position: relative;
   z-index: 2;
 }
+
+/* Title scene. Use a single panorama across the full window and keep the
+   launch controls anchored to the same responsive field as the game. */
+.title-art {
+  display: none;
+}
+.stage:has([data-mode="title"]) {
+  box-shadow: none;
+}
+.stage:has([data-mode="title"]) #playfield {
+  opacity: 0;
+}
+.stage:has([data-mode="title"]) .overlay {
+  background: transparent;
+  padding: 0;
+  gap: 0;
+  overflow: visible;
+}
+body:has([data-mode="title"])::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, #0b71aa44, transparent 40%),
+    linear-gradient(transparent 22%, #02091866 53%, #020917ee 98%),
+    url("../../assets/sectors/1/deep-space.jpg") center 20% / cover;
+}
+.stage:has([data-mode="title"]) h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.stage:has([data-mode="title"]) .title-art {
+  display: block;
+  width: 90%;
+}
+.wordmark {
+  width: 100%;
+  display: block;
+  filter: drop-shadow(0 0.6cqw #0d3f69) drop-shadow(0 0.8cqw 1.3cqw #000b)
+    drop-shadow(0 0 3cqw #21abff55);
+}
+.squadron {
+  position: relative;
+  height: 52cqw;
+  background: radial-gradient(ellipse closest-side, #1b6eaa55, transparent);
+}
+.fighter {
+  position: absolute;
+  width: 26cqw;
+  height: 28cqw;
+  left: calc(50% - 13cqw);
+  top: 10cqw;
+  background: url("../../assets/shared/player.png") center/contain no-repeat;
+  filter: drop-shadow(0 0 1.6cqw #4ecfff55);
+}
+.fighter::after {
+  content: "";
+  position: absolute;
+  bottom: -10cqw;
+  height: 15cqw;
+  width: 16%;
+  left: 42%;
+  background: radial-gradient(
+    ellipse at 50% 12%,
+    white 2%,
+    #9cffff 10%,
+    #2abaff98 26%,
+    transparent 66%
+  );
+  filter: drop-shadow(0 0 1.1cqw #3ceeff);
+}
+.wing-left,
+.wing-right {
+  opacity: 0.8;
+  top: 15cqw;
+}
+.wing-left {
+  transform: translateX(-23cqw) scale(0.5) rotate(10deg);
+}
+.wing-right {
+  transform: translateX(23cqw) scale(0.5) rotate(-10deg);
+}
+
+.stage:has([data-mode="title"]) .restart-prompt {
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  max-width: none;
+  font:
+    700 3.2cqw/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0.18em;
+  color: #e5ffff;
+  text-shadow:
+    0 0 1cqw #4be8ff,
+    0 0 3cqw #31aeff;
+}
+.stage:has([data-mode="title"]) .restart-prompt::before,
+.stage:has([data-mode="title"]) .restart-prompt::after {
+  content: "";
+  width: 13cqw;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #7cf8ff);
+}
+.stage:has([data-mode="title"]) .restart-prompt::after {
+  transform: rotate(180deg);
+}
+
+.overlay:has(.leaderboard) {
+  background: linear-gradient(180deg, #020913d9, #031326f5 52%, #020913ed);
+  gap: 1.6cqw;
+  font-variant-numeric: tabular-nums;
+}
+.overlay:has(.leaderboard) h2 {
+  color: #f4fcff;
+  text-shadow: 0 0 22px #139fde;
+}
+.overlay:has(.leaderboard) p {
+  font-size: 3.4cqw;
+}
+.overlay:has(.leaderboard) .high-score {
+  color: #ffda86;
+}
+.overlay:has(.leaderboard) .restart-prompt {
+  margin-top: 3cqw;
+  color: #acffff;
+  font-weight: bold;
+  letter-spacing: 0.12em;
+}
+.leaderboard {
+  width: 76%;
+  margin-top: 2cqw;
+  text-transform: uppercase;
+}
+.leaderboard h3 {
+  color: #98edff;
+  font-size: 3cqw;
+  letter-spacing: 0.25em;
+  margin: 0 0 2cqw;
+}
+.leaderboard ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-block: 1px solid #4398b4;
+}
+.leaderboard li {
+  display: flex;
+  align-items: center;
+  padding: 1cqw 3cqw;
+  gap: 3cqw;
+  font-size: 3.5cqw;
+  color: #d6f3ff;
+  border-bottom: 1px solid #234255;
+}
+.leaderboard li span {
+  color: #81a4b8;
+}
+.leaderboard li:first-child span {
+  color: #ffd677;
+}
+.leaderboard li strong {
+  margin-left: auto;
+}
+.leaderboard [aria-current] {
+  background: #0b4459aa;
+  box-shadow: inset 3px 0 #6bffec;
+  color: #88ffeb;
+}
+.leaderboard small {
+  font-size: 2.5cqw;
+  letter-spacing: 0.1em;
+}

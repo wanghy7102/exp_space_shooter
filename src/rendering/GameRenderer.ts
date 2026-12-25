@@ -1,3 +1,4 @@
+import { drawPickupShape, pickupLabels } from "./Pickups";
 import { connectFlight } from "./Flight";
 import { connectBossEffects, drawBossDamage } from "./BossEffects";
 import { drawPlayerAuras } from "./playerAuras";
@@ -22,7 +23,6 @@ import type {
 import {
   drawBossWarning,
   drawEnemyDamage,
-  drawPickupShape,
   drawProjectileShape,
 } from "./drawShapes";
 import { CombatEffects } from "./effects";
@@ -72,6 +72,7 @@ export class GameRenderer {
     const effects = scene.add.graphics();
     const flight = connectFlight(loop, scene, () => this.motion.reduced);
     const ships = new ShipSprites(scene);
+    const updateLabels = pickupLabels(scene);
     // Later enemy allocations stay beneath the combat indicators.
     const graphics = scene.add.graphics().setDepth(1);
     const button = document.querySelector<HTMLButtonElement>("#motion-toggle");
@@ -90,6 +91,7 @@ export class GameRenderer {
           this.panorama.progress,
         );
         this.drawFrame(scene, effects, graphics, ships, flight.launching());
+        updateLabels(flight.launching() ? [] : this.pickups);
       }),
       () => scene.cameras?.main?.setScroll(0, 0),
     ]);

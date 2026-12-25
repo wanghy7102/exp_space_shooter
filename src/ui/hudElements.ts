@@ -19,7 +19,6 @@ export const hudSelectors = {
   restartPrompt: "restart-prompt",
   overlayActions: "overlay-actions",
   overlayControls: "overlay-controls",
-  retryButton: "retry-button",
   resumeButton: "resume-button",
   titleButton: "title-button",
 } as const;

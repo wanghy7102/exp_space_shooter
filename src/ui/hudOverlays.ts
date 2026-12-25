@@ -11,26 +11,19 @@ export interface OverlayElements {
   readonly overlayControls: HTMLElement;
   readonly resumeButton: HTMLButtonElement;
   readonly titleButton: HTMLButtonElement;
-  readonly retryButton: HTMLButtonElement;
 }
 
-/** Reveal the quiet title screen with keyboard access to New Campaign. */
+/** Show the same keyboard-only entrance on launch and return from pause. */
 export function presentTitle(elements: OverlayElements): void {
   elements.outcome.textContent = "Space Shooter";
-  elements.detail.hidden = false;
-  elements.detail.textContent =
-    "Break through the enemy fleet and defeat six bosses.";
+  elements.detail.hidden = true;
   elements.finalScore.hidden = true;
   elements.highScore.hidden = true;
-  elements.restartPrompt.hidden = true;
-  elements.overlayActions.hidden = false;
-  elements.overlayControls.hidden = false;
-  elements.resumeButton.hidden = true;
-  elements.titleButton.hidden = true;
-  elements.retryButton.hidden = false;
-  elements.retryButton.textContent = "New Campaign";
+  elements.restartPrompt.textContent = "PRESS ENTER TO START";
+  elements.restartPrompt.hidden = false;
+  elements.overlayActions.hidden = true;
+  elements.overlayControls.hidden = true;
   elements.overlay.hidden = false;
-  elements.retryButton.focus();
 }
 
 /** Show a pause overlay with Resume first in the keyboard order. */
@@ -46,7 +39,6 @@ export function presentPause(elements: OverlayElements): void {
   elements.overlayControls.hidden = false;
   elements.resumeButton.hidden = false;
   elements.titleButton.hidden = false;
-  elements.retryButton.hidden = true;
   elements.overlay.hidden = false;
   elements.resumeButton.focus();
 }
@@ -78,6 +70,5 @@ export function presentOutcomeOverlay(
   elements.overlayControls.hidden = true;
   elements.resumeButton.hidden = true;
   elements.titleButton.hidden = true;
-  elements.retryButton.hidden = true;
   elements.overlay.hidden = false;
 }

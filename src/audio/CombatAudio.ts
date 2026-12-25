@@ -1,3 +1,4 @@
+import { bossBlast } from "./bossBlast";
 import { Soundtrack } from "./Soundtrack";
 import {
   combineUnsubscribes,
@@ -126,8 +127,8 @@ export class CombatAudio {
           this.playCue("rumble");
         }
       }),
-      loop.on("boss:destructionBeat", ({ bossId, kind, sector }) => {
-        this.playBossDestructionCue(bossId, kind, sector);
+      loop.on("boss:destructionBeat", ({ bossId, kind, sector, nodeIndex }) => {
+        this.playBossDestructionCue(bossId, kind, sector, nodeIndex);
       }),
     ]);
   }
@@ -137,22 +138,39 @@ export class CombatAudio {
     bossId: number,
     kind: "impact" | "final-blast",
     sector: number,
+    nodeIndex: number,
   ): void {
-    if (kind === "impact") {
-      const pitchShift = 1 + (sector - 1) * 0.08;
-      this.playTone("sawtooth", 145 * pitchShift, 34, 0.24, 0.16);
-      return;
+    const final = kind === "final-blast";
+    if (final) {
+      if (this.finalBlastsPlayed.has(bossId)) return;
+      this.finalBlastsPlayed.add(bossId);
+      if (import.meta.env.DEV && import.meta.env.MODE === "browser-test") {
+        document.documentElement.dataset.finalBlastCount = String(
+          this.finalBlastsPlayed.size,
+        );
+      }
     }
-    if (this.finalBlastsPlayed.has(bossId)) return;
-    this.finalBlastsPlayed.add(bossId);
-    if (import.meta.env.DEV && import.meta.env.MODE === "browser-test") {
-      document.documentElement.dataset.finalBlastCount = String(
-        this.finalBlastsPlayed.size,
-      );
-    }
-    // Deep final blast paired with a decaying low rumble tail.
-    this.playTone("triangle", 112 + sector * 4, 22, 0.9, 0.24);
-    this.playTone("sawtooth", 64, 24, 1.05, 0.14);
+    const context = this.context;
+    if (!context || !this.output || !this.canPlayCue()) return;
+    const source = context.createBufferSource();
+    source.buffer = bossBlast(context, final, sector, nodeIndex);
+    source.connect(this.output);
+    this.activeNodes.add(source);
+    source.onended = () => {
+      this.activeNodes.delete(source);
+      source.disconnect();
+    };
+    source.start();
+  }
+
+  /** Gate all effects on visibility and the active combat or destruction phase. */
+  private canPlayCue(): boolean {
+    return (
+      !this.muted &&
+      !this.paused &&
+      !document.hidden &&
+      (this.playing || this.destroying)
+    );
   }
 
   /** Stop and disconnect every active scheduled source node on restart/disposal. */
@@ -236,16 +254,7 @@ export class CombatAudio {
   ): void {
     const context = this.context;
     const output = this.output;
-    if (
-      !context ||
-      !output ||
-      this.muted ||
-      this.paused ||
-      document.hidden ||
-      (!this.playing && !this.destroying)
-    ) {
-      return;
-    }
+    if (!context || !output || !this.canPlayCue()) return;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     const start = context.currentTime;

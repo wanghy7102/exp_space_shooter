@@ -1,3 +1,4 @@
+import { makePlumes, drawSingleBurst } from "./Fireball";
 import type Phaser from "phaser";
 import { viewport } from "../config";
 import { aftermath, bossConfig } from "../config/campaign";
@@ -74,47 +75,9 @@ function drawCore(g: Graphics, b: BossSnapshot): void {
   }
 }
 
-/** Paint harmless burning debris venting outward from exploding hull nodes. */
-function drawDebris(
-  g: Graphics,
-  cx: number,
-  cy: number,
-  age: number,
-  seed: number,
-): void {
-  for (let i = 0; i < 6; i++) {
-    const angle = (i * Math.PI) / 3 + seed * 0.7;
-    const dist = 12 + age * 1.45;
-    g.fillStyle(i % 2 === 0 ? 0xff7a33 : 0x262933, Math.max(0, 1 - age / 40));
-    g.fillRect(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist, 4, 3);
-  }
-}
-
-/** Paint one chained detonation burst and optional expanding shockwave ring. */
-function drawSingleBurst(
-  g: Graphics,
-  x: number,
-  y: number,
-  age: number,
-  duration: number,
-  maxRadius: number,
-  reduced: boolean,
-  seed: number,
-): void {
-  if (age < 0 || age >= duration) return;
-  const opacity = 1 - age / duration;
-  const r = maxRadius * (reduced ? 0.55 : 0.25 + (1 - opacity) * 0.75);
-  g.fillStyle(0xff4a0f, opacity * 0.5).fillCircle(x, y, r);
-  g.fillStyle(0xffba44, opacity).fillCircle(x, y, r * 0.64);
-  g.fillStyle(0xfff2c6, opacity).fillCircle(x, y, r * 0.32);
-  if (!reduced) {
-    g.lineStyle(2, 0xffbd69, opacity).strokeCircle(x, y, r * 1.3);
-    drawDebris(g, x, y, age, seed);
-  }
-}
-
 /** Paint sector-varied staggered component explosions followed by the final shockwave. */
 function drawBursts(
+  plumes: Phaser.GameObjects.Image[],
   g: Graphics,
   x: number,
   y: number,
@@ -127,11 +90,22 @@ function drawBursts(
     const nodeIdx = order[step] ?? step;
     const node = bossDestructionNodes[nodeIdx] ?? [0, 0];
     const age = tick - step * aftermath.impactIntervalTicks;
-    drawSingleBurst(g, x + node[0], y + node[1], age, 48, 46, reduced, step);
+    drawSingleBurst(
+      plumes[step],
+      g,
+      x + node[0],
+      y + node[1],
+      age,
+      48,
+      46,
+      reduced,
+      step,
+    );
   }
   const finalAge = tick - aftermath.chainTicks;
   if (finalAge >= 0 && finalAge < aftermath.rumbleDecayTicks) {
     drawSingleBurst(
+      plumes[4],
       g,
       x,
       y,
@@ -144,7 +118,13 @@ function drawBursts(
     if (!reduced) {
       const ringRadius = 36 + finalAge * 3.8;
       const alpha = Math.max(0, 1 - finalAge / aftermath.rumbleDecayTicks);
-      g.lineStyle(4, 0xffe6b0, alpha * 0.75).strokeCircle(x, y, ringRadius);
+      for (let i = 1; i <= 7; i++)
+        g.lineStyle(i * 3, 0xff9345, alpha * 0.065).strokeCircle(
+          x,
+          y,
+          ringRadius - i * 2,
+        );
+      g.lineStyle(1.6, 0xffe6b0, alpha * 0.85).strokeCircle(x, y, ringRadius);
     }
   }
 }
@@ -176,6 +156,7 @@ function updateShadowSprite(
 
 /** Repaint boss arrival shadow and active destruction explosions for the current frame. */
 function presentBossEffects(
+  plumes: Phaser.GameObjects.Image[],
   g: Graphics,
   shadow: Phaser.GameObjects.Image,
   wreck: Phaser.GameObjects.Image,
@@ -188,13 +169,14 @@ function presentBossEffects(
   reduced: boolean,
 ): void {
   g.clear();
+  for (const plume of plumes) plume.setVisible(false);
   updateShadowSprite(shadow, state.staging, reduced);
   const exploding =
     state.status === "destroying" && state.tick < aftermath.burstTicks;
   wreck.setVisible(exploding);
   if (exploding) {
     wreck.setAlpha(Math.max(0, 1 - state.tick / aftermath.chainTicks));
-    drawBursts(g, wreck.x, wreck.y, state.tick, state.sector, reduced);
+    drawBursts(plumes, g, wreck.x, wreck.y, state.tick, state.sector, reduced);
   }
 }
 
@@ -204,6 +186,7 @@ export function connectBossEffects(
   scene: Phaser.Scene,
   reduced: () => boolean,
 ) {
+  const plumes = makePlumes(scene);
   const g = scene.add.graphics().setDepth(2);
   const shadow = scene.add.image(0, 0, "boss-1").setVisible(false);
   const wreck = scene.add
@@ -237,7 +220,7 @@ export function connectBossEffects(
       state.status = event.status;
     }),
     loop.on("present", () =>
-      presentBossEffects(g, shadow, wreck, state, reduced()),
+      presentBossEffects(plumes, g, shadow, wreck, state, reduced()),
     ),
   ]);
 }
