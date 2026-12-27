@@ -22,7 +22,7 @@ export function presentTitle(elements: OverlayElements): void {
   elements.overlay.hidden = false;
 }
 
-/** Show shortcuts only while paused. */
+/** Show just the pause heading and resume prompt. */
 export function presentPause(elements: OverlayElements): void {
   elements.outcome.textContent = "Paused";
   elements.detail.hidden = false;
@@ -30,7 +30,7 @@ export function presentPause(elements: OverlayElements): void {
   elements.finalScore.hidden = true;
   elements.highScore.hidden = true;
   elements.restartPrompt.hidden = true;
-  elements.overlayControls.hidden = false;
+  elements.overlayControls.hidden = true;
   elements.overlay.hidden = false;
 }
 

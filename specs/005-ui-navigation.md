@@ -20,4 +20,4 @@ expanding warnings or blinking hulls.
 
 ## M6 contained interface
 
-Keep score upper left, lives upper right and a thin boss health bar between them during combat. Show pickup effects on the ship. Hide wave numbers across all menus and combat. Pause has keyboard prompts only. Escape resumes, M toggles audio, R toggles reduced motion and T ends the run and returns to title. Ensure keyboard focus stays visible in the playfield.
+Keep score upper left, lives upper right and a thin boss health bar between them during combat. Show pickup effects on the ship. Hide wave numbers across all menus and combat. Pause shows only Paused and Press Esc to resume. Escape resumes, M toggles audio, R toggles reduced motion and T ends the run and returns to title. Ensure keyboard focus stays visible in the playfield.

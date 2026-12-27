@@ -166,7 +166,7 @@ export class HudAdapter {
     elements.finalScore.hidden = true;
     elements.highScore.hidden = true;
     elements.restartPrompt.hidden = true;
-    elements.overlayControls.hidden = false;
+    elements.overlayControls.hidden = true;
     this.setText("status", elements.runStatus, "playing");
   }
 

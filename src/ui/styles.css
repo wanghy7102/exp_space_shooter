@@ -354,31 +354,19 @@ body:has([data-mode="title"])::before {
   letter-spacing: 0.1em;
 }
 
-.overlay:has(.controls:not([hidden])) {
+.overlay:has([data-testid="run-detail"]:not([hidden])) {
   background: linear-gradient(#02091ba8, #031328f7 45%, #02091be0);
   gap: 4cqw;
 }
-.overlay:has(.controls:not([hidden])) h2 {
+.overlay:has([data-testid="run-detail"]:not([hidden])) h2 {
   color: #e9fcff;
   letter-spacing: 0.16em;
   text-shadow: 0 0 18px #14a8ff;
 }
-.overlay:has(.controls:not([hidden])) > p:not([hidden]) {
+.overlay:has([data-testid="run-detail"]:not([hidden])) > p:not([hidden]) {
   font-weight: 800;
   letter-spacing: 0.15em;
   color: #93ffff;
   font-size: 3.5cqw;
   text-shadow: 0 0 10px #008cff;
-}
-.overlay .controls:not([hidden]) {
-  display: grid;
-  gap: 2.5cqw;
-  border-top: 1px solid #36788d;
-  padding-top: 4cqw;
-}
-.overlay .controls p {
-  color: #a9cbde;
-  font-size: 2.75cqw;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
