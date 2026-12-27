@@ -13,6 +13,10 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   await page.keyboard.down("Space");
   await page.keyboard.press("Escape");
   await expect(status).toHaveText("paused");
+  await expect(page.getByTestId("overlay-controls")).toBeHidden();
+  await expect(page.getByTestId("run-detail")).toHaveText(
+    "PRESS ESC TO RESUME",
+  );
   await expect(motion).toHaveText("Full motion");
   await expect(page.getByRole("button")).toHaveCount(0);
   await page.keyboard.up("Space");
