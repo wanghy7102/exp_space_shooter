@@ -98,14 +98,14 @@ test("M14: renders Boss 2 Phase 2 escorts cleanly, freezes boss telegraph on pau
   await expect(page.getByTestId("boss-warning")).toBeVisible();
 
   // Pause must freeze the boss telegraph countdown cleanly.
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.clock.runFor(64);
   await expect(page.getByTestId("run-status")).toHaveText("paused");
   await page.clock.runFor(1500);
   await expect(page.getByTestId("boss-warning")).toBeVisible();
 
   // Resume and let Phase 2 fire its escort flight, then defeat boss to verify cleanup.
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.clock.runFor(64);
   await expect(page.getByTestId("run-status")).toHaveText("playing");
   await page.clock.runFor(1600);

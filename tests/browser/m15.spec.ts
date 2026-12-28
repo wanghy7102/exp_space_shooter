@@ -34,7 +34,7 @@ test("M15: verifies late-sector portrait readability, pause freeze, and reduced 
   expect(Buffer.compare(frameA, frameB)).not.toBe(0);
   await page.keyboard.up("Space");
 
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.clock.runFor(64);
   await expect(page.getByTestId("run-status")).toHaveText("paused");
   await expect(page.locator("#motion-toggle")).toHaveText("Full motion");
@@ -51,7 +51,7 @@ test("M15: verifies late-sector portrait readability, pause freeze, and reduced 
   );
   await expect(page.getByTestId("lives")).toHaveText(livesBefore ?? "missing");
 
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.clock.runFor(64);
   await expect(page.getByTestId("run-status")).toHaveText("playing");
   await page.clock.resume();

@@ -136,9 +136,8 @@ async function fightBossWithKeyboard(
   expected: string,
   maxSteps = 220,
 ) {
-  await page.clock.pauseAt(
-    new Date(await page.evaluate(() => Date.now() + 100)),
-  );
+  // Both callers leave the clock paused. Avoid racing a resume and a second pause.
+  await page.clock.runFor(100);
   let lastBossX = 240;
   let heldKey: "ArrowLeft" | "ArrowRight" | null = null;
   const setMove = async (next: "ArrowLeft" | "ArrowRight" | null) => {
@@ -208,8 +207,6 @@ test("M2a/M16: fights Boss 1 with HP bar & warning, awards extra life into Wave 
   await page.clock.runFor(2000);
   await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
   await expect(bossWarning).toBeVisible({ timeout: 8_000 });
-  await page.clock.resume();
-
   await fightBossWithKeyboard(page, status, "destroying", 240);
   await expect(status).toHaveText("destroying");
   await expect(page.getByTestId("soundtrack")).toHaveJSProperty("paused", true);
@@ -263,8 +260,12 @@ test("M16: ignores corrupt and legacy checkpoints and keeps Game Over button-fre
   });
   await expect(page.getByTestId("overlay-actions")).toBeHidden();
   await expect(page.getByTestId("restart-prompt")).toHaveText(
-    "Press Enter to restart",
+    "PRESS ENTER OR CLICK TO RESTART",
   );
+  await page.getByTestId("restart-prompt").click();
+  await expect(page.getByTestId("run-status")).toHaveText("playing");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
+  await expect(page.getByTestId("score")).toHaveText("0");
   expect(errors).toEqual([]);
 });
 
@@ -293,7 +294,6 @@ test("M2c/M16: defeating Boss 6 awards final extra life, saves local high score,
     );
     await page.clock.runFor(2000);
     await expect.poll(() => readBossHullPixels(page)).toBeGreaterThan(60);
-    await page.clock.resume();
     await fightBossWithKeyboard(page, status, "victory", 360);
     if ((await status.textContent()) === "destroying") {
       await page.clock.runFor(4000);
@@ -307,9 +307,14 @@ test("M2c/M16: defeating Boss 6 awards final extra life, saves local high score,
   await expect(page.getByTestId("overlay-actions")).toBeHidden();
   await expect(page.getByTestId("overlay-controls")).toBeHidden();
   await expect(page.getByTestId("restart-prompt")).toHaveText(
-    "Press Enter to restart",
+    "PRESS ENTER OR CLICK TO RESTART",
   );
+  await expect(page.getByTestId("high-score")).toBeVisible();
   await expect(page.getByTestId("high-score")).toContainText("New Best:");
+  await page.getByTestId("restart-prompt").click();
+  await expect(page.getByTestId("run-status")).toHaveText("playing");
+  await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
+  await expect(page.getByTestId("score")).toHaveText("0");
 
   const savedBest = await page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key) ?? "0"),

@@ -11,11 +11,11 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   const motion = page.locator("#motion-toggle");
   await page.keyboard.down("ArrowRight");
   await page.keyboard.down("Space");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(status).toHaveText("paused");
   await expect(page.getByTestId("overlay-controls")).toBeHidden();
   await expect(page.getByTestId("run-detail")).toHaveText(
-    "PRESS ESC TO RESUME",
+    "PRESS P OR CLICK TO RESUME",
   );
   await expect(motion).toHaveText("Full motion");
   await expect(page.getByRole("button")).toHaveCount(0);
@@ -31,7 +31,7 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
 
   await page.keyboard.press("Space");
   await expect(status).toHaveText("paused");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(status).toHaveText("playing");
   await expect(page.locator("#playfield")).toBeFocused();
   await page.keyboard.up("ArrowRight");
@@ -41,14 +41,14 @@ test("uses the keyboard to pause, resume, return to title and start again", asyn
   await page.keyboard.press("t");
   await expect(status).toHaveText("title");
   await startCampaign(page);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.keyboard.press("r");
   await expect(motion).toHaveText("Reduce motion");
   await page.reload();
   await startCampaign(page);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(motion).toHaveText("Reduce motion");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
 });
 
@@ -70,9 +70,30 @@ test("ignores legacy checkpoint saves on launch and opens straight to title", as
   await page.goto("./");
   await expect(page.getByTestId("run-status")).toHaveText("title");
   await expect(page.getByTestId("restart-prompt")).toHaveText(
-    "PRESS ENTER TO START",
+    "PRESS ENTER OR CLICK TO START",
   );
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
   await expect(page.getByTestId("wave-number")).toHaveText("1 / 84");
+});
+
+test("standalone fullscreen keeps Enter and P available", async ({ page }) => {
+  await page.goto("./");
+  const status = page.getByTestId("run-status");
+  await expect(status).toHaveText("title");
+  await page.evaluate(() => document.documentElement.requestFullscreen());
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText("playing");
+  await page.mouse.move(400, 300);
+  await page.mouse.down();
+  await page.keyboard.press("p");
+  await expect(status).toHaveText("paused");
+  await page.mouse.up();
+  await expect(status).toHaveText("paused");
+  await page.keyboard.press("p");
+  await expect(status).toHaveText("playing");
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await page.keyboard.press("Escape");
+  await expect(status).toHaveText("playing");
 });

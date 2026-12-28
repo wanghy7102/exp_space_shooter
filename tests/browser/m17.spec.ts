@@ -21,17 +21,18 @@ test("M17: stages empty sky -> shadow -> approach -> boss telegraph and freezes 
   await expect(page.getByTestId("boss-hud")).toBeHidden();
 
   // Pause during rumble/shadow and verify boss stays unspawned.
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.clock.runFor(4000);
   await expect(page.getByTestId("run-status")).toHaveText("paused");
   await expect(page.getByTestId("boss-hud")).toBeHidden();
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
 
   // Finish shadow -> approach -> combat telegraph (telegraph window is ~8000–8750 ms).
   await page.clock.runFor(3200);
   await expect(page.getByTestId("boss-hud")).toBeVisible();
   await expect(page.getByTestId("boss-name")).toContainText("Iron Sentinel");
-  await page.clock.runFor(1700);
+  // Include the initial 200 ms before pauseAt when targeting mid-warning.
+  await page.clock.runFor(1450);
   await expect(page.getByTestId("boss-warning")).toBeVisible();
   await page.clock.resume();
   expect(errors).toEqual([]);

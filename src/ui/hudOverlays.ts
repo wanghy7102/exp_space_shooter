@@ -10,13 +10,13 @@ export interface OverlayElements {
   readonly overlayControls: HTMLElement;
 }
 
-/** Show the same keyboard-only entrance on launch and return from pause. */
+/** Show the same button-free entrance on launch and return from pause. */
 export function presentTitle(elements: OverlayElements): void {
   elements.outcome.textContent = "Space Shooter";
   elements.detail.hidden = true;
   elements.finalScore.hidden = true;
   elements.highScore.hidden = true;
-  elements.restartPrompt.textContent = "PRESS ENTER TO START";
+  elements.restartPrompt.textContent = "PRESS ENTER OR CLICK TO START";
   elements.restartPrompt.hidden = false;
   elements.overlayControls.hidden = true;
   elements.overlay.hidden = false;
@@ -26,7 +26,7 @@ export function presentTitle(elements: OverlayElements): void {
 export function presentPause(elements: OverlayElements): void {
   elements.outcome.textContent = "Paused";
   elements.detail.hidden = false;
-  elements.detail.textContent = "PRESS ESC TO RESUME";
+  elements.detail.textContent = "PRESS P OR CLICK TO RESUME";
   elements.finalScore.hidden = true;
   elements.highScore.hidden = true;
   elements.restartPrompt.hidden = true;
@@ -56,7 +56,7 @@ export function presentOutcomeOverlay(
     : `Best: ${highScore}`;
   elements.highScore.dataset.newRecord = String(isNewRecord);
   elements.restartPrompt.hidden = false;
-  elements.restartPrompt.textContent = "Press Enter to restart";
+  elements.restartPrompt.textContent = "PRESS ENTER OR CLICK TO RESTART";
   elements.overlayControls.hidden = true;
   elements.overlay.hidden = false;
 }

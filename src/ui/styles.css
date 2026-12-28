@@ -101,6 +101,7 @@ body {
   height: 100%;
 }
 .overlay {
+  cursor: pointer;
   position: absolute;
   inset: 0;
   display: flex;
@@ -280,7 +281,7 @@ body:has([data-mode="title"])::before {
 .stage:has([data-mode="title"]) .restart-prompt::before,
 .stage:has([data-mode="title"]) .restart-prompt::after {
   content: "";
-  width: 13cqw;
+  width: 7cqw;
   height: 1px;
   background: linear-gradient(to right, transparent, #7cf8ff);
 }

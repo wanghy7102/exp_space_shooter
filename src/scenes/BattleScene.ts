@@ -84,7 +84,7 @@ function wireAdapters(
       atTitle,
     ),
     connectCombatAudio(loop),
-    connectNavigation(loop),
+    connectNavigation(loop, () => restartWith("new")),
     new GameRenderer().connect(loop, scene, (y, progress) => {
       backdrop.setY(y);
       if (import.meta.env.DEV && import.meta.env.MODE === "browser-test") {
@@ -98,10 +98,6 @@ function wireAdapters(
         return { rank, scores: storage.loadLeaderboard() };
       },
       onTitle: () => restartWith("title"),
-    }),
-    loop.on("run:ended", () => {
-      // Focus the playfield so end-screen Enter restarts cleanly with zero buttons.
-      document.querySelector<HTMLElement>("#playfield")?.focus();
     }),
   ];
 }
@@ -153,9 +149,6 @@ export class BattleScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);
     this.session.frame(0);
-    if (start.initialStatus === "playing") {
-      document.querySelector<HTMLElement>("#playfield")?.focus();
-    }
   }
 
   /** Present the 720×960 sector backdrop centered horizontally at its lower crop. */

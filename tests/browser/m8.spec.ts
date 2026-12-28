@@ -28,11 +28,11 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
         )
         .toBeGreaterThan(12);
       expect(await marker(page, 0xff5019)).toBe(0);
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("p");
       await page.clock.runFor(1500);
       await expect(page.getByTestId("run-status")).toHaveText("paused");
       expect(await marker(page, 0xff5019)).toBe(0);
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("p");
       await expect
         .poll(
           async () => {

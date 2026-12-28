@@ -10,7 +10,7 @@ After each boss, settle bonuses and award exactly one life automatically. There 
 
 Remove checkpoint writes, Continue, resume prompts and overwrite confirmations. Ignore old saves, including completed campaigns. Reload opens the title. Pause and Resume still work within the current run.
 
-Use the same button-free result layout for Game Over and Victory. Show the outcome, final score, local high score and **Press Enter to restart**. Require a fresh Enter press. Restart at the first launch with the initial loadout and lives. Preserve the local best and preferences. See [scoring](006-scoring.md).
+Use the same button-free result layout for Game Over and Victory. Show the outcome, final score, local high score and **Press Enter or click to restart**. Require a fresh Enter press or click. Restart at the first launch with the initial loadout and lives. Preserve the local best and preferences. See [scoring](006-scoring.md).
 
 **Acceptance.** Complete consecutive bosses without damage and verify life counts from four through nine. Test duplicate defeat events, simultaneous death, both restart paths, repeated keys, old saves, blocked storage and reload. Check the end screens have no focusable actions.
 
