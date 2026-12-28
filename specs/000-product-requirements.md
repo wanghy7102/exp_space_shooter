@@ -14,7 +14,7 @@ The first wave mixes straight-descending enemies, zigzagging enemies and enemies
 
 The [arcade campaign](012-arcade-campaign.md) starts with three lives. Each unprotected hit costs one life. Each boss awards one extra life without a cap. Losing the last life ends the run. Combat pickups provide upgrades.
 
-Six increasingly long sectors span 84 planned waves. Defeat the sixth boss to win. Both outcomes show the [local high score](006-scoring.md) and restart from the beginning on Enter. Remove checkpoint progression and permanent boss upgrades.
+Six increasingly long sectors span 84 planned waves. Defeat the sixth boss to win. Both outcomes show the [local high score](006-scoring.md) and restart from the beginning on Enter or click. Remove checkpoint progression and permanent boss upgrades.
 
 [Realistic deep-space visuals](002-visual-design.md) accompany a [hybrid orchestral and electronic soundtrack](003-audio.md).
 

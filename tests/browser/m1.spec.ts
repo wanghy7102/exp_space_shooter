@@ -202,7 +202,7 @@ test("fires repeatedly while held and clears held keys on blur", async ({
   const settled = await readPlayerBounds(page);
   await page.keyboard.up("ArrowLeft");
   await expect(status).toHaveText("paused");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   expect(Math.abs(settled!.centerX - afterBlur!.centerX)).toBeLessThanOrEqual(
     6,
   );
@@ -279,7 +279,7 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
 
     // Pause, return to title, and start a fresh Wave 1 run while holding a movement key.
     await page.keyboard.down("ArrowLeft");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("p");
     await expect(status).toHaveText("paused");
     await page.keyboard.press("t");
     await expect(status).toHaveText("title");
@@ -289,23 +289,27 @@ test("clears wave 1 seamlessly into wave 2 and restarts cleanly twice", async ({
     await expect(lives).toHaveText("3");
     await expect(remaining).toHaveText("6");
     await expect.poll(() => readPlayerBounds(page)).not.toBeNull();
-    // Wait for the launch camera to settle before checking held-key drift.
-    await expect
-      .poll(async () => (await readPlayerBounds(page))?.minY ?? 0)
-      .toBeGreaterThan(520);
+    // Finish launch before measuring the hull and keep pixels stable between reads.
+    await page.clock.pauseAt(
+      new Date(await page.evaluate(() => Date.now() + 500)),
+    );
+    await page.keyboard.press("ArrowDown");
+    await page.clock.runFor(40);
     const afterRetry = await readPlayerBounds(page);
-    expect(await countCyanBandsAbove(page, afterRetry!.minY - 6)).toBe(0);
-    await page.waitForTimeout(200);
-    const settled = await readPlayerBounds(page);
+    if (!afterRetry) throw new Error("Missing player after restart");
+    expect(afterRetry.minY).toBeGreaterThan(520);
+    expect(await countCyanBandsAbove(page, afterRetry.minY - 6)).toBe(0);
+    await page.clock.runFor(200);
+    const hull = await readPlayerBounds(page);
+    if (!hull) throw new Error("Missing player after held movement");
     await page.keyboard.up("ArrowLeft");
-    expect(
-      Math.abs(settled!.centerX - afterRetry!.centerX),
-    ).toBeLessThanOrEqual(6);
+    expect(Math.abs(hull.centerX - afterRetry.centerX)).toBeLessThanOrEqual(6);
 
-    // One fresh Space press after restart must emit exactly one projectile.
+    // Keep the whole tap between ticks, then advance exactly 160 ms.
     await page.keyboard.press("Space");
-    await page.waitForTimeout(160);
-    expect(await countCyanBandsAbove(page, settled!.minY - 6)).toBe(1);
+    await page.clock.runFor(160);
+    expect(await countCyanBandsAbove(page, hull.minY - 6)).toBe(1);
+    await page.clock.resume();
   }
   expect(errors).toEqual([]);
 });
@@ -343,7 +347,7 @@ test("reaches game over on three hits and retries cleanly twice", async ({
     await expect(page.getByTestId("final-score")).toBeVisible();
     await expect(page.getByTestId("high-score")).toBeVisible();
     await expect(page.getByTestId("restart-prompt")).toHaveText(
-      "Press Enter to restart",
+      "PRESS ENTER OR CLICK TO RESTART",
     );
     await expect(page.getByTestId("overlay-actions")).toBeHidden();
     await expect(page.getByTestId("overlay-controls")).toBeHidden();

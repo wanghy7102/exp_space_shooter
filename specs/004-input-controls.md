@@ -19,4 +19,8 @@ Test both key layouts, held input, release and lost focus in Chromium.
 
 ## Arcade restart
 
-On Game Over and Victory clear buffered commands and focus the playfield. Only a fresh Enter keydown restarts. Ignore repeats, held keys, Space, R and clicks. One press starts one new campaign from the beginning. Test both outcomes with Enter held across the transition.
+On Game Over and Victory clear buffered commands and focus the playfield. Require a fresh Enter keydown or primary click inside the field. Ignore repeats, held keys, Space, R and presses begun before the outcome. One activation starts one new campaign from the beginning. Test both outcomes with Enter held across the transition.
+
+## Embedded play
+
+Request playfield focus on load, focus return and fullscreen changes. A host may resize its iframe while retaining focus. Try to recover focus on expansion and allow a primary click anywhere in the field to start, resume or restart according to the visible prompt. A click during combat only restores focus. Focus alone never resumes play. Ignore repeated P keydowns and leave Escape to the browser.

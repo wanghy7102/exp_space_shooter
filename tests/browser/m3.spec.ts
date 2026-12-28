@@ -73,23 +73,23 @@ test("loads original backdrop and gates combat audio behind input and mute", asy
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect(soundtrack).toHaveJSProperty("paused", true);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(soundtrack).toHaveJSProperty("paused", false);
 
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.keyboard.press("m");
   await expect(page.locator("#sound-toggle")).toHaveText("Unmute audio");
   await expect(soundtrack).toHaveJSProperty("paused", true);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.keyboard.press("Space");
   await expect(root).toHaveAttribute("data-oscillators", "1");
 
   await page.reload();
   await startCampaign(page);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(page.locator("#sound-toggle")).toHaveText("Unmute audio");
   await page.keyboard.press("m");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect
     .poll(() =>
       soundtrack.evaluate((track: HTMLAudioElement) => track.currentTime),

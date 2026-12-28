@@ -46,7 +46,7 @@ test("M18: scrolls sector panoramas downward across encounters, freezes on pause
   await page.clock.pauseAt(
     new Date(await page.evaluate(() => Date.now() + 200)),
   );
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await page.clock.runFor(64);
   await expect(page.getByTestId("run-status")).toHaveText("paused");
   const pausedY = await page.locator("canvas").getAttribute("data-panorama-y");
@@ -71,14 +71,14 @@ test("M18: verifies boss audio mute toggle and zero leftover nodes on restart", 
 }) => {
   await page.goto("./?wave=9&autostart=1");
   await expect(page.getByTestId("run-status")).toHaveText("playing");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   const muteButton = page.locator("#sound-toggle");
   await expect(muteButton).toHaveText("Mute audio");
   await page.keyboard.press("m");
   await expect(muteButton).toHaveText("Unmute audio");
   await page.keyboard.press("m");
   await expect(muteButton).toHaveText("Mute audio");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
 
   // Reloading cleanly resets audio tracking state with zero page errors.
   await page.goto("./?wave=1&autostart=1");

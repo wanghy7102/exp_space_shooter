@@ -28,12 +28,12 @@ test("M16: shows zero focusable controls on Game Over, ignores held/other keys, 
   await expect(page.getByTestId("final-score")).toHaveText("Score: 3200");
   await expect(page.getByTestId("high-score")).toHaveText("New Best: 3200");
   await expect(page.getByTestId("restart-prompt")).toHaveText(
-    "Press Enter to restart",
+    "PRESS ENTER OR CLICK TO RESTART",
   );
   await expect(page.locator("#playfield")).toBeFocused();
 
-  // Clicking overlay, Space, R, or repeated Enter cannot restart.
-  await page.getByTestId("run-overlay").click();
+  // Secondary clicks, Space, R, or repeated Enter cannot restart.
+  await page.getByTestId("run-overlay").click({ button: "right" });
   await page.keyboard.press("Space");
   await page.keyboard.press("KeyR");
   await expect(page.getByTestId("run-status")).toHaveText("game-over");

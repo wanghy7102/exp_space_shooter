@@ -82,7 +82,7 @@ test("rehearses all 84 waves earning lives 4..9 and restarts cleanly via fresh E
   await expect(page.getByTestId("overlay-actions")).toBeHidden();
   await expect(page.getByTestId("overlay-controls")).toBeHidden();
   await expect(page.getByTestId("restart-prompt")).toHaveText(
-    "Press Enter to restart",
+    "PRESS ENTER OR CLICK TO RESTART",
   );
   await page.clock.resume();
   await page.keyboard.press("Enter");

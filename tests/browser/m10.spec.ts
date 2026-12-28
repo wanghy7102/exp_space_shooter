@@ -25,11 +25,11 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
       if (reducedMotion === "reduce") expect(lights).toBe(0);
       else expect(lights).toBeGreaterThan(50);
       await expect(track).toHaveJSProperty("playbackRate", 0.92);
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("p");
       await page.clock.runFor(2300);
       await expect(page.getByTestId("run-status")).toHaveText("paused");
       expect(await marker(page, 0xffb957, [0, 0, 480, 640])).toBe(lights);
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("p");
       await page.clock.runFor(32);
       await page.keyboard.down("ArrowRight");
       await page.clock.runFor(180);

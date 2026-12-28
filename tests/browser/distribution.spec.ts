@@ -243,7 +243,7 @@ function assertRelativeIndexAssets(extractedDir: string): void {
   }
 }
 
-/** Verify observable steering, manual Space fire, and Escape pause/resume. */
+/** Verify observable steering, manual Space fire, and P pause/resume. */
 async function playAndTogglePause(page: Page): Promise<void> {
   const canvas = page.locator("canvas");
   const status = page.getByTestId("run-status");
@@ -261,9 +261,9 @@ async function playAndTogglePause(page: Page): Promise<void> {
   const afterShot = await canvas.screenshot();
   expect(Buffer.compare(afterMove, afterShot)).not.toBe(0);
 
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(status).toHaveText("paused");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("p");
   await expect(status).toHaveText("playing");
 }
 
@@ -315,6 +315,72 @@ test.describe("M5 extracted release ZIP distribution checks", () => {
     }
   });
 
+  test("restores input in a cross-origin fullscreen embed of the extracted ZIP", async ({
+    page,
+  }, info) => {
+    if (!rootServer || !prefixedServer) throw Error("Missing ZIP servers");
+    const host = rootServer.origin + "/host.html";
+    fs.writeFileSync(
+      path.join(tmpDir, "extracted", "host.html"),
+      `
+      <style>iframe{width:360px;height:480px;border:0}section:fullscreen iframe{width:100%;height:100%}</style>
+      <button onclick="document.querySelector('section').requestFullscreen()">Fullscreen</button>
+      <section><iframe allowfullscreen src="${prefixedServer.origin}${mountPrefix}"></iframe></section>`,
+    );
+    await page.goto(host);
+    const frame = page.frameLocator("iframe");
+    const status = frame.getByTestId("run-status");
+    const field = frame.locator("#playfield");
+    const full = page.getByRole("button", { name: "Fullscreen" });
+    await expect(status).toHaveText("title");
+    await full.click();
+    await expect
+      .poll(() => page.evaluate(() => document.fullscreenElement?.tagName))
+      .toBe("SECTION");
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.tagName))
+      .toBe("IFRAME");
+    await page.screenshot({ path: info.outputPath("fullscreen-title.png") });
+    await page.keyboard.press("Enter");
+    await expect(status).toHaveText("playing");
+    await page.keyboard.down("p");
+    await page.keyboard.down("p");
+    await page.keyboard.up("p");
+    await expect(status).toHaveText("paused");
+    await page.keyboard.press("p");
+    await expect(status).toHaveText("playing");
+    await page.evaluate(() => document.exitFullscreen());
+    await expect
+      .poll(() => page.evaluate(() => document.fullscreenElement === null))
+      .toBe(true);
+    await full.focus();
+    await expect(status).toHaveText("paused");
+    await full.click();
+    await expect
+      .poll(() => page.evaluate(() => document.fullscreenElement?.tagName))
+      .toBe("SECTION");
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.tagName))
+      .toBe("IFRAME");
+    await expect(status).toHaveText("paused");
+    await page.keyboard.press("p");
+    await expect(status).toHaveText("playing");
+    await expect(field).toBeFocused();
+    await page.evaluate(() => document.exitFullscreen());
+    await full.focus();
+    await expect(status).toHaveText("paused");
+    await frame.getByTestId("run-detail").click();
+    await expect(status).toHaveText("playing");
+    await page.keyboard.press("p");
+    await expect(status).toHaveText("paused");
+    await page.keyboard.press("t");
+    await expect(status).toHaveText("title");
+    await full.focus();
+    await frame.getByTestId("run-overlay").click();
+    await expect(status).toHaveText("playing");
+    await page.keyboard.press("p");
+    await expect(status).toHaveText("paused");
+  });
   test("serves extracted ZIP under /games/space-shooter/ with all assets, audio, and local high-score reload", async ({
     page,
   }) => {
